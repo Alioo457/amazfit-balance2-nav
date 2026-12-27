@@ -105,6 +105,10 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
     private lateinit var btnVoiceToggle: TextView
     private lateinit var btnMapTheme: TextView
     private lateinit var btnCompassLock: TextView
+    private lateinit var btnTilt3D: TextView
+    private lateinit var view3DHorizonScrim: View
+    @Volatile private var is3DPerspectiveEnabled: Boolean = true
+    private var isPhoneTilted3D: Boolean = false
     private lateinit var btnSettings: TextView
     private lateinit var idleBottomBar: View
     private lateinit var tvIdleStatus: TextView
@@ -340,6 +344,8 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         btnVoiceToggle = findViewById(R.id.btnVoiceToggle)
         btnMapTheme = findViewById(R.id.btnMapTheme)
         btnCompassLock = findViewById(R.id.btnCompassLock)
+        btnTilt3D = findViewById(R.id.btnTilt3D)
+        view3DHorizonScrim = findViewById(R.id.view3DHorizonScrim)
         btnSettings = findViewById(R.id.btnSettings)
         idleBottomBar = findViewById(R.id.idleBottomBar)
         tvIdleStatus = findViewById(R.id.tvIdleStatus)
@@ -1086,6 +1092,23 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             setNorthUpLockedState(!northUpLocked, showToast = true)
         }
 
+        btnTilt3D.setOnClickListener {
+            is3DPerspectiveEnabled = !is3DPerspectiveEnabled
+            if (is3DPerspectiveEnabled && northUpLocked) {
+                northUpLocked = false
+                SavedPlacesManager.setNorthUpLocked(this, false)
+                updateCompassLockUI()
+            }
+            updateTilt3DButtonUI()
+            applyPhone3DPerspective(is3DPerspectiveEnabled, animate = true)
+            Toast.makeText(
+                this,
+                if (is3DPerspectiveEnabled) "🧊 Mode Peta 3D Miring aktif (HP & Jam)" else "🗺️ Mode Peta 2D Datar aktif (HP & Jam)",
+                Toast.LENGTH_SHORT
+            ).show()
+            pushPayload(active = isNavigating, forceMapRender = true)
+        }
+
         findViewById<View>(R.id.btnMyLocation).setOnClickListener {
             requestPermissionsAndStart()
             mapView.controller.animateTo(currentLocation)
@@ -1708,6 +1731,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         renderPreviewRoutesOnMap()
         mapView.controller.setZoom(17.5)
         mapView.controller.animateTo(currentLocation)
+        applyPhone3DPerspective(is3DPerspectiveEnabled && !northUpLocked, animate = true)
 
         startNavServiceSafely("Navigasi (${route.mode.shortLabel}) ke $activeDestLabel")
         speak("Memulai navigasi ${route.mode.label} menuju $activeDestLabel")
@@ -1781,6 +1805,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         destMarker?.let { mapView.overlays.remove(it) }
         destMarker = null
         mapView.mapOrientation = 0f
+        applyPhone3DPerspective(false, animate = true)
         mapView.invalidate()
 
         navTopBanner.visibility = View.GONE
@@ -2360,6 +2385,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         val z = watchZoom
         val dark = darkMapMode
         val lockedNorth = northUpLocked
+        val use3D = is3DPerspectiveEnabled
         thread(isDaemon = true, name = "NavMapRender") {
             try {
                 val png = NavMapRenderer.renderMapPng(
@@ -2370,7 +2396,8 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                     darkMode = dark,
                     waypoints = waypoints,
                     trailMode = trailMode,
-                    northUpLocked = lockedNorth
+                    northUpLocked = lockedNorth,
+                    perspective3D = use3D
                 )
                 if (png != null && png.isNotEmpty()) {
                     NavLocalServer.updateMapPng(png)
@@ -2586,6 +2613,9 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         SavedPlacesManager.setNorthUpLocked(this, locked)
         updateCompassLockUI()
         mapView.mapOrientation = if (locked) 0f else if (isNavigating) -(if (hasCompassHeading && currentSpeedMs < 1.5f) compassHeadingDeg else currentHeading).toFloat() else 0f
+        if (isNavigating || isPhoneTilted3D) {
+            applyPhone3DPerspective(is3DPerspectiveEnabled && !locked, animate = true)
+        }
         mapView.invalidate()
         if (showToast) {
             Toast.makeText(
@@ -2595,6 +2625,51 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             ).show()
         }
         pushPayload(active = isNavigating, forceMapRender = true)
+    }
+
+    private fun updateTilt3DButtonUI() {
+        if (!::btnTilt3D.isInitialized) return
+        if (is3DPerspectiveEnabled) {
+            btnTilt3D.text = "3D"
+            btnTilt3D.setTextColor(Color.parseColor("#FF8A65"))
+        } else {
+            btnTilt3D.text = "2D"
+            btnTilt3D.setTextColor(Color.parseColor("#94A3B8"))
+        }
+    }
+
+    private fun applyPhone3DPerspective(enable3D: Boolean, animate: Boolean = true) {
+        if (!::mapView.isInitialized) return
+        isPhoneTilted3D = enable3D
+        val density = resources.displayMetrics.density
+        mapView.cameraDistance = 9500f * density
+        val w = mapView.width.toFloat().coerceAtLeast(1f)
+        val h = mapView.height.toFloat().coerceAtLeast(1f)
+        mapView.pivotX = w * 0.5f
+        mapView.pivotY = h * 0.72f
+
+        val targetRotX = if (enable3D) 44f else 0f
+        val targetScaleX = if (enable3D) 1.32f else 1.0f
+        val targetScaleY = if (enable3D) 1.44f else 1.0f
+        val targetTransY = if (enable3D) -h * 0.05f else 0f
+
+        if (animate) {
+            mapView.animate()
+                .rotationX(targetRotX)
+                .scaleX(targetScaleX)
+                .scaleY(targetScaleY)
+                .translationY(targetTransY)
+                .setDuration(320L)
+                .start()
+        } else {
+            mapView.rotationX = targetRotX
+            mapView.scaleX = targetScaleX
+            mapView.scaleY = targetScaleY
+            mapView.translationY = targetTransY
+        }
+        if (::view3DHorizonScrim.isInitialized) {
+            view3DHorizonScrim.visibility = if (enable3D) View.VISIBLE else View.GONE
+        }
     }
 
     private fun updateCompassLockUI() {
