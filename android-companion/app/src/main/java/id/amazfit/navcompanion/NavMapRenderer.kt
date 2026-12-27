@@ -7,8 +7,11 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
+import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Shader
 import android.util.LruCache
 import org.osmdroid.util.GeoPoint
 import java.io.ByteArrayOutputStream
@@ -315,37 +318,45 @@ object NavMapRenderer {
         darkMode: Boolean = true,
         waypoints: List<RouteWaypoint>? = null,
         trailMode: Boolean = false,
-        northUpLocked: Boolean = false
+        northUpLocked: Boolean = false,
+        perspective3D: Boolean = true
     ): ByteArray? {
+        var flatBmp: Bitmap? = null
+        var outBmp: Bitmap? = null
         return try {
             val z = zoom.coerceIn(14, 18)
-            val bmp = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bmp)
-            canvas.drawColor(if (darkMode) Color.parseColor("#05080D") else Color.parseColor("#E8ECEF"))
+            val use3D = perspective3D && !northUpLocked
+            val bufW = if (use3D) 540 else WIDTH
+            val bufH = if (use3D) 540 else HEIGHT
 
-            val cx = WIDTH / 2f
-            val cy = HEIGHT * 0.56f
+            flatBmp = Bitmap.createBitmap(bufW, bufH, Bitmap.Config.ARGB_8888)
+            val flatCanvas = Canvas(flatBmp)
+            flatCanvas.drawColor(if (darkMode) Color.parseColor("#05080D") else Color.parseColor("#E8ECEF"))
+
+            val cx = bufW / 2f
+            val cy = if (use3D) bufH * 0.65f else bufH * 0.56f
             val (userWorldX, userWorldY) = latLonToWorldPx(userPos.latitude, userPos.longitude, z)
 
             val centerTileX = floor(userWorldX / TILE_SIZE).toInt()
             val centerTileY = floor(userWorldY / TILE_SIZE).toInt()
+            val tileRange = if (use3D) 2 else 1
 
-            canvas.save()
+            flatCanvas.save()
             if (!northUpLocked) {
-                canvas.rotate(-headingDeg.toFloat(), cx, cy)
+                flatCanvas.rotate(-headingDeg.toFloat(), cx, cy)
             }
 
             val tilePaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
                 if (darkMode) colorFilter = createDarkMapColorFilter()
             }
-            for (dx in -1..1) {
-                for (dy in -1..1) {
+            for (dx in -tileRange..tileRange) {
+                for (dy in -tileRange..tileRange) {
                     val tx = centerTileX + dx
                     val ty = centerTileY + dy
                     val tile = fetchTileBitmap(z, tx, ty) ?: continue
                     val drawX = (tx * TILE_SIZE - userWorldX).toFloat() + cx
                     val drawY = (ty * TILE_SIZE - userWorldY).toFloat() + cy
-                    canvas.drawBitmap(tile, drawX, drawY, tilePaint)
+                    flatCanvas.drawBitmap(tile, drawX, drawY, tilePaint)
                 }
             }
 
@@ -356,7 +367,7 @@ object NavMapRenderer {
                     val (wx, wy) = latLonToWorldPx(pt.latitude, pt.longitude, z)
                     val sx = (wx - userWorldX).toFloat() + cx
                     val sy = (wy - userWorldY).toFloat() + cy
-                    if (abs(sx - cx) > 750f || abs(sy - cy) > 750f) {
+                    if (abs(sx - cx) > 900f || abs(sy - cy) > 900f) {
                         if (started) {
                             path.lineTo(sx, sy)
                             started = false
@@ -374,7 +385,7 @@ object NavMapRenderer {
                 val casingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     style = Paint.Style.STROKE
                     color = if (darkMode) Color.parseColor("#002B5C") else Color.parseColor("#0B2545")
-                    strokeWidth = 13f
+                    strokeWidth = if (use3D) 16f else 13f
                     strokeCap = Paint.Cap.ROUND
                     strokeJoin = Paint.Join.ROUND
                 }
@@ -385,12 +396,12 @@ object NavMapRenderer {
                         darkMode -> Color.parseColor("#00E5FF")
                         else -> Color.parseColor("#1A73E8")
                     }
-                    strokeWidth = 8.5f
+                    strokeWidth = if (use3D) 10.5f else 8.5f
                     strokeCap = Paint.Cap.ROUND
                     strokeJoin = Paint.Join.ROUND
                 }
-                canvas.drawPath(path, casingPaint)
-                canvas.drawPath(path, routePaint)
+                flatCanvas.drawPath(path, casingPaint)
+                flatCanvas.drawPath(path, routePaint)
             }
 
             // Draw waypoint pins on the map (green pin with white ring)
@@ -407,54 +418,107 @@ object NavMapRenderer {
                     val (wx, wy) = latLonToWorldPx(wp.location.latitude, wp.location.longitude, z)
                     val sx = (wx - userWorldX).toFloat() + cx
                     val sy = (wy - userWorldY).toFloat() + cy
-                    if (sx in -20f..(WIDTH + 20f) && sy in -20f..(HEIGHT + 20f)) {
-                        canvas.drawCircle(sx, sy, 8f, wpRing)
-                        canvas.drawCircle(sx, sy, 5.5f, wpFill)
+                    if (sx in -20f..(bufW + 20f) && sy in -20f..(bufH + 20f)) {
+                        flatCanvas.drawCircle(sx, sy, 9f, wpRing)
+                        flatCanvas.drawCircle(sx, sy, 6f, wpFill)
                     }
                 }
             }
 
-            canvas.restore()
+            flatCanvas.restore()
 
+            val finalCanvas: Canvas
+            val puckX: Float
+            val puckY: Float
+
+            if (use3D) {
+                outBmp = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
+                finalCanvas = Canvas(outBmp)
+                finalCanvas.drawColor(if (darkMode) Color.parseColor("#05080D") else Color.parseColor("#DCE6F2"))
+
+                // 3D Perspective Trapezoid Warp (~55 deg navigation pitch)
+                val srcQuad = floatArrayOf(
+                    0f, 34f,
+                    bufW.toFloat(), 34f,
+                    bufW - 122f, bufH - 68f,
+                    122f, bufH - 68f
+                )
+                val dstQuad = floatArrayOf(
+                    0f, 0f,
+                    WIDTH.toFloat(), 0f,
+                    WIDTH.toFloat(), HEIGHT.toFloat(),
+                    0f, HEIGHT.toFloat()
+                )
+                val perspMatrix = Matrix()
+                perspMatrix.setPolyToPoly(srcQuad, 0, dstQuad, 0, 4)
+
+                val warpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                finalCanvas.drawBitmap(flatBmp, perspMatrix, warpPaint)
+
+                // Atmospheric horizon fade at top 22% so distant roads blend into dark sky
+                val skyTop = if (darkMode) Color.parseColor("#E6060C16") else Color.parseColor("#CCCFDCEB")
+                val skyClear = if (darkMode) Color.parseColor("#00060C16") else Color.parseColor("#00CFDCFB")
+                val horizonPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(0f, 0f, 0f, HEIGHT * 0.24f, skyTop, skyClear, Shader.TileMode.CLAMP)
+                }
+                finalCanvas.drawRect(0f, 0f, WIDTH.toFloat(), HEIGHT * 0.24f, horizonPaint)
+
+                val mapped = floatArrayOf(cx, cy)
+                perspMatrix.mapPoints(mapped)
+                puckX = mapped[0]
+                puckY = mapped[1]
+            } else {
+                outBmp = flatBmp
+                flatBmp = null
+                finalCanvas = flatCanvas
+                puckX = cx
+                puckY = cy
+            }
+
+            // Crisp 3D Navigation Puck (blue circle + white border + white directional arrow)
             val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.FILL
-                color = if (trailMode) Color.parseColor("#332196F3")
-                else if (darkMode) Color.parseColor("#5500E5FF")
-                else Color.parseColor("#441A73E8")
+                color = if (darkMode) Color.parseColor("#441A73E8") else Color.parseColor("#331A73E8")
             }
-            val markerFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            val puckBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.FILL
-                color = if (trailMode) Color.WHITE else Color.parseColor("#00E676")
+                color = Color.parseColor("#1A73E8")
             }
-            val markerStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            val puckRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                color = if (trailMode) Color.parseColor("#0B0F14") else Color.WHITE
-                strokeWidth = 3f
-                strokeJoin = Paint.Join.ROUND
+                color = Color.WHITE
+                strokeWidth = 3.2f
+            }
+            val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+                color = Color.WHITE
             }
 
             val arrow = Path().apply {
-                moveTo(cx, cy - 17f)
-                lineTo(cx + 12f, cy + 12f)
-                lineTo(cx, cy + 5f)
-                lineTo(cx - 12f, cy + 12f)
+                moveTo(puckX, puckY - 10.5f)
+                lineTo(puckX + 7.5f, puckY + 8f)
+                lineTo(puckX, puckY + 3.5f)
+                lineTo(puckX - 7.5f, puckY + 8f)
                 close()
             }
-            canvas.drawCircle(cx, cy, 20f, haloPaint)
-            canvas.save()
+            finalCanvas.drawCircle(puckX, puckY, 24f, haloPaint)
+            finalCanvas.drawCircle(puckX, puckY, 15.5f, puckBg)
+            finalCanvas.drawCircle(puckX, puckY, 15.5f, puckRing)
+            finalCanvas.save()
             if (northUpLocked) {
-                canvas.rotate(headingDeg.toFloat(), cx, cy)
+                finalCanvas.rotate(headingDeg.toFloat(), puckX, puckY)
             }
-            canvas.drawPath(arrow, markerFill)
-            canvas.drawPath(arrow, markerStroke)
-            canvas.restore()
+            finalCanvas.drawPath(arrow, arrowPaint)
+            finalCanvas.restore()
 
             val baos = ByteArrayOutputStream()
-            bmp.compress(Bitmap.CompressFormat.PNG, 85, baos)
-            bmp.recycle()
+            outBmp.compress(Bitmap.CompressFormat.PNG, 85, baos)
             baos.toByteArray()
         } catch (_: Exception) {
             null
+        } finally {
+            flatBmp?.let { if (!it.isRecycled) it.recycle() }
+            outBmp?.let { if (!it.isRecycled) it.recycle() }
         }
     }
 }

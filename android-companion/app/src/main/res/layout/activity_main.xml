@@ -11,6 +11,17 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
+    <!-- TOP ATMOSPHERIC HORIZON FADE (active in 3D Perspective Tilt mode) -->
+    <View
+        android:id="@+id/view3DHorizonScrim"
+        android:layout_width="match_parent"
+        android:layout_height="155dp"
+        android:layout_gravity="top"
+        android:background="@drawable/bg_horizon_scrim"
+        android:visibility="gone"
+        android:clickable="false"
+        android:focusable="false" />
+
     <!-- TOP OVERLAY CONTAINER -->
     <LinearLayout
         android:id="@+id/topOverlay"
@@ -312,6 +323,19 @@
             android:textColor="#00E5FF"
             android:textStyle="bold"
             android:textSize="17sp"
+            android:background="@drawable/bg_floating_card"
+            android:elevation="6dp" />
+
+        <TextView
+            android:id="@+id/btnTilt3D"
+            android:layout_width="46dp"
+            android:layout_height="46dp"
+            android:layout_marginTop="10dp"
+            android:gravity="center"
+            android:text="3D"
+            android:textColor="#FF8A65"
+            android:textStyle="bold"
+            android:textSize="14sp"
             android:background="@drawable/bg_floating_card"
             android:elevation="6dp" />
 
