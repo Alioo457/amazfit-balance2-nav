@@ -1203,7 +1203,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
 
         // 3. Universal / Legacy Watch turn notifications toggle
         val swGtr1 = Switch(this).apply {
-            text = "🔔 Notifikasi Belokan (GTR 1 / GTS 2e / Jam Lain)"
+            text = "🔔 Notifikasi Universal (Redmi Watch / Mi Band / GTR 1)"
             isChecked = SavedPlacesManager.isGtr1NotifEnabled(this@MainActivity)
             setPadding(0, dp(14), 0, dp(4))
             setOnCheckedChangeListener { _, checked ->
@@ -1211,14 +1211,14 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                 if (checked) {
                     Toast.makeText(
                         this@MainActivity,
-                        "Aktif! Izinkan 'Amazfit Nav' di Zepp / Huawei Health → Notifikasi Aplikasi",
+                        "Aktif! Izinkan 'Amazfit Nav' di Mi Fitness / Zepp / Huawei Health → Notifikasi Aplikasi",
                         Toast.LENGTH_LONG
                     ).show()
                 }
             }
         }
         val tvGtr1Hint = TextView(this).apply {
-            text = "Mengirim notifikasi belokan prioritas tinggi agar diteruskan ke jam lama/merek lain (GTR 1/2, GTS 2e, Xiaomi, Garmin, dll)."
+            text = "Mengirim kartu notifikasi belokan + ETA + sisa jarak + elevasi & waypoint ke Redmi Watch 3 Active, Mi Band, Amazfit GTR 1/2, Garmin, dll."
             textSize = 12f
             alpha = 0.78f
             setPadding(0, 0, 0, dp(14))
@@ -2027,7 +2027,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         if (!skipMapRender) {
             maybeRenderMapImage(currentLocation, effectiveHeading, route.geometry, route.waypoints, isTrailMode, forceMapRender)
         }
-        handleTurnAlerts(nextStep, distToTurn)
+        handleTurnAlerts(nextStep, distToTurn, remainingDist, arrivalStr, elevInfo, nextWp)
 
         runOnUiThread {
             tvNavArrow.text = maneuverGlyph(maneuver)
@@ -2089,7 +2089,14 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         }
     }
 
-    private fun handleTurnAlerts(nextStep: NavStep, distToTurn: Double) {
+    private fun handleTurnAlerts(
+        nextStep: NavStep,
+        distToTurn: Double,
+        remainingDist: Double,
+        arrivalStr: String,
+        elevInfo: ElevationAheadInfo,
+        nextWp: NextWaypointInfo?
+    ) {
         val baseKey = "${nextStep.shapeIndex}_${nextStep.maneuver}"
 
         // 1. Indonesian Voice Guidance (TTS)
@@ -2110,21 +2117,62 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             }
         }
 
-        // 2. Amazfit GTR 1 / Legacy Watch Turn Notification Forwarding (works even if phone TTS is muted)
+        // 2. Universal Watch Turn & Trail Notifications (Redmi Watch 3 Active, Mi Band, Amazfit GTR 1/2, Garmin)
         if (SavedPlacesManager.isGtr1NotifEnabled(this)) {
-            val glyph = maneuverGlyph(nextStep.maneuver)
+            val (dirIcon, dirWord) = when (nextStep.maneuver) {
+                "turn-left" -> "⬅️" to "BELOK KIRI"
+                "turn-right" -> "➡️" to "BELOK KANAN"
+                "sharp-left" -> "↙️" to "KIRI TAJAM"
+                "sharp-right" -> "↘️" to "KANAN TAJAM"
+                "slight-left" -> "↖️" to "SERONG KIRI"
+                "slight-right" -> "↗️" to "SERONG KANAN"
+                "uturn" -> "🔄" to "PUTAR BALIK"
+                "roundabout" -> "🔁" to "BUNDARAN"
+                "arrive" -> "🏁" to "TIBA"
+                else -> "⬆️" to "LURUS"
+            }
+            val metaLine = buildString {
+                append("📍 Sisa ").append(formatDistance(remainingDist))
+                if (arrivalStr.isNotBlank()) append(" • ⏱️ ").append(arrivalStr)
+                if (elevInfo.hasElevation) {
+                    if (isHeadingBackMode && elevInfo.descentAheadM > elevInfo.climbAheadM) {
+                        append("\n⛰️ Turun ↓").append(elevInfo.descentAheadM).append(" m")
+                    } else if (elevInfo.climbAheadM > 0) {
+                        append("\n⛰️ Nanjak ↑").append(elevInfo.climbAheadM).append(" m")
+                    }
+                }
+                if (nextWp != null) {
+                    append(" • ").append(nextWp.name.take(14))
+                        .append(" (").append(formatDistance(nextWp.distanceM.toDouble())).append(")")
+                }
+            }
+            val bodyWithMeta = "${nextStep.instruction}\n$metaLine"
+
             when {
                 nextStep.maneuver == "arrive" && distToTurn <= 35.0 && lastGtr1Key != "${baseKey}_arr" -> {
                     lastGtr1Key = "${baseKey}_arr"
-                    sendGtr1Notification("🏁 Tiba di Tujuan", activeDestLabel.ifBlank { "Anda telah tiba" })
+                    sendGtr1Notification("🏁 TIBA DI TUJUAN", "${activeDestLabel.ifBlank { "Anda telah tiba" }}\n✅ Navigasi selesai")
                 }
                 distToTurn <= 45.0 && lastGtr1Key != "${baseKey}_45" -> {
                     lastGtr1Key = "${baseKey}_45"
-                    sendGtr1Notification("$glyph ${formatDistance(distToTurn)}", nextStep.instruction)
+                    sendGtr1Notification("$dirIcon ${formatDistance(distToTurn)} • $dirWord", bodyWithMeta)
                 }
                 distToTurn in 110.0..180.0 && lastGtr1Key != "${baseKey}_150" && lastGtr1Key != "${baseKey}_45" -> {
                     lastGtr1Key = "${baseKey}_150"
-                    sendGtr1Notification("$glyph ${formatDistance(distToTurn)}", nextStep.instruction)
+                    sendGtr1Notification("$dirIcon ${formatDistance(distToTurn)} • SIAP $dirWord", bodyWithMeta)
+                }
+            }
+
+            // Dedicated Waypoint Approaching alert (Pos 1, Summit, SPBU, Rest Area) for Redmi Watch / Mi Band
+            if (nextWp != null && nextWp.distanceM <= 80) {
+                val wpKey = "wp_${nextWp.name}"
+                if (lastGtr1Key != wpKey) {
+                    lastGtr1Key = wpKey
+                    val climbTxt = if (nextWp.climbM > 0) " • ↑${nextWp.climbM} m" else ""
+                    sendGtr1Notification(
+                        "🚩 ${nextWp.name} (${nextWp.distanceM} m)",
+                        "Mendekati titik ${nextWp.name}$climbTxt\n📍 Sisa total ${formatDistance(remainingDist)} • ⏱️ $arrivalStr"
+                    )
                 }
             }
         }
@@ -2135,10 +2183,10 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             val mgr = getSystemService(NotificationManager::class.java)
             val channel = NotificationChannel(
                 GTR1_CHANNEL_ID,
-                "Petunjuk Belokan (Amazfit GTR 1)",
+                "Notifikasi Navigasi Universal (Redmi / Mi Band / GTR 1)",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Notifikasi belokan untuk diteruskan Zepp App ke Amazfit GTR 1 / jam lama"
+                description = "Notifikasi belokan, ETA, elevasi & waypoint untuk Redmi Watch, Mi Band, Amazfit GTR 1, dll"
                 enableVibration(true)
             }
             mgr.createNotificationChannel(channel)
@@ -2157,7 +2205,8 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             val notif = NotificationCompat.Builder(this, GTR1_CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_menu_directions)
                 .setContentTitle(title)
-                .setContentText(body)
+                .setContentText(body.substringBefore("\n"))
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
                 .setOnlyAlertOnce(false)
