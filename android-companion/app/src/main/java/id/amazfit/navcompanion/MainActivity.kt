@@ -1647,10 +1647,6 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
 
         startNavServiceSafely("Navigasi (${route.mode.shortLabel}) ke $activeDestLabel")
         speak("Memulai navigasi ${route.mode.label} menuju $activeDestLabel")
-        sendGtr1Notification(
-            "[GO] Mulai: $activeDestLabel",
-            "${route.mode.label} | ${formatDuration(route.totalDurationSeconds)} (${formatDistance(route.totalDistanceMeters)})"
-        )
         pushPayload(active = true, forceMapRender = true)
     }
 
@@ -2153,13 +2149,17 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                     lastGtr1Key = "${baseKey}_arr"
                     sendGtr1Notification("[FIN] TIBA DI TUJUAN", "${activeDestLabel.ifBlank { "Anda telah tiba" }}\nNavigasi selesai")
                 }
-                distToTurn <= 45.0 && lastGtr1Key != "${baseKey}_45" -> {
-                    lastGtr1Key = "${baseKey}_45"
+                distToTurn <= 50.0 && lastGtr1Key != "${baseKey}_50" -> {
+                    lastGtr1Key = "${baseKey}_50"
                     sendGtr1Notification("$dirIcon ${formatDistance(distToTurn)} | $dirWord", bodyWithMeta)
                 }
-                distToTurn in 110.0..180.0 && lastGtr1Key != "${baseKey}_150" && lastGtr1Key != "${baseKey}_45" -> {
-                    lastGtr1Key = "${baseKey}_150"
+                distToTurn > 50.0 && distToTurn <= 200.0 && lastGtr1Key != "${baseKey}_180" && lastGtr1Key != "${baseKey}_50" -> {
+                    lastGtr1Key = "${baseKey}_180"
                     sendGtr1Notification("$dirIcon ${formatDistance(distToTurn)} | SIAP $dirWord", bodyWithMeta)
+                }
+                distToTurn > 200.0 && !lastGtr1Key.startsWith(baseKey) -> {
+                    lastGtr1Key = "${baseKey}_init"
+                    sendGtr1Notification("$dirIcon ${formatDistance(distToTurn)} | $dirWord", bodyWithMeta)
                 }
             }
 
