@@ -1648,8 +1648,8 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         startNavServiceSafely("Navigasi (${route.mode.shortLabel}) ke $activeDestLabel")
         speak("Memulai navigasi ${route.mode.label} menuju $activeDestLabel")
         sendGtr1Notification(
-            "🧭 Mulai: $activeDestLabel",
-            "${route.mode.label} • ${formatDuration(route.totalDurationSeconds)} (${formatDistance(route.totalDistanceMeters)})"
+            "[GO] Mulai: $activeDestLabel",
+            "${route.mode.label} | ${formatDuration(route.totalDurationSeconds)} (${formatDistance(route.totalDistanceMeters)})"
         )
         pushPayload(active = true, forceMapRender = true)
     }
@@ -1695,7 +1695,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             ).show()
         }
         speak("Balik arah, memandu kembali ke titik awal")
-        sendGtr1Notification("↩️ Heading Back", "Memandu kembali ke titik Start")
+        sendGtr1Notification("[U] HEADING BACK", "Memandu kembali ke titik Start")
         pushPayload(active = true, forceMapRender = true)
     }
 
@@ -1942,8 +1942,8 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             if (now - lastGtr1OverspeedMs > 30000L) {
                 lastGtr1OverspeedMs = now
                 sendGtr1Notification(
-                    "⚠️ Batas $speedLimitKmh km/j",
-                    "Kecepatan $currentSpeedKmh km/j — kurangi kecepatan!"
+                    "[!] Batas $speedLimitKmh km/j",
+                    "Kecepatan $currentSpeedKmh km/j - kurangi kecepatan!"
                 )
             }
         }
@@ -1959,7 +1959,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         if (isOffRoute && (now - lastOffRouteSpeakMs) > 25000L) {
             lastOffRouteSpeakMs = now
             speak("Perhatian, Anda keluar jalur sejauh $offRouteDistM meter")
-            sendGtr1Notification("⚠️ Keluar Jalur!", "Anda menyimpang $offRouteDistM m dari jalur GPX")
+            sendGtr1Notification("[!] KELUAR JALUR", "Anda menyimpang $offRouteDistM m dari jalur GPX")
         }
 
         // Smart Wake-on-Turn alert for Auto Screen-Off battery saver mode:
@@ -2117,32 +2117,32 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             }
         }
 
-        // 2. Universal Watch Turn & Trail Notifications (Redmi Watch 3 Active, Mi Band, Amazfit GTR 1/2, Garmin)
+        // 2. Universal Watch Turn & Trail Notifications (100% Pure ASCII — zero '?' on GTR 1, Redmi Watch 3 Active, Mi Band)
         if (SavedPlacesManager.isGtr1NotifEnabled(this)) {
             val (dirIcon, dirWord) = when (nextStep.maneuver) {
-                "turn-left" -> "⬅️" to "BELOK KIRI"
-                "turn-right" -> "➡️" to "BELOK KANAN"
-                "sharp-left" -> "↙️" to "KIRI TAJAM"
-                "sharp-right" -> "↘️" to "KANAN TAJAM"
-                "slight-left" -> "↖️" to "SERONG KIRI"
-                "slight-right" -> "↗️" to "SERONG KANAN"
-                "uturn" -> "🔄" to "PUTAR BALIK"
-                "roundabout" -> "🔁" to "BUNDARAN"
-                "arrive" -> "🏁" to "TIBA"
-                else -> "⬆️" to "LURUS"
+                "turn-left" -> "<<<" to "BELOK KIRI"
+                "turn-right" -> ">>>" to "BELOK KANAN"
+                "sharp-left" -> "v<<" to "KIRI TAJAM"
+                "sharp-right" -> ">>v" to "KANAN TAJAM"
+                "slight-left" -> "<\\\\" to "SERONG KIRI"
+                "slight-right" -> "//>" to "SERONG KANAN"
+                "uturn" -> "[U]" to "PUTAR BALIK"
+                "roundabout" -> "(O)" to "BUNDARAN"
+                "arrive" -> "[FIN]" to "TIBA"
+                else -> "^^^" to "LURUS"
             }
             val metaLine = buildString {
-                append("📍 Sisa ").append(formatDistance(remainingDist))
-                if (arrivalStr.isNotBlank()) append(" • ⏱️ ").append(arrivalStr)
+                append("Sisa ").append(formatDistance(remainingDist))
+                if (arrivalStr.isNotBlank()) append(" | Tiba ").append(arrivalStr)
                 if (elevInfo.hasElevation) {
                     if (isHeadingBackMode && elevInfo.descentAheadM > elevInfo.climbAheadM) {
-                        append("\n⛰️ Turun ↓").append(elevInfo.descentAheadM).append(" m")
+                        append("\nTurun -").append(elevInfo.descentAheadM).append(" m")
                     } else if (elevInfo.climbAheadM > 0) {
-                        append("\n⛰️ Nanjak ↑").append(elevInfo.climbAheadM).append(" m")
+                        append("\nNanjak +").append(elevInfo.climbAheadM).append(" m")
                     }
                 }
                 if (nextWp != null) {
-                    append(" • ").append(nextWp.name.take(14))
+                    append(" | ").append(nextWp.name.take(14))
                         .append(" (").append(formatDistance(nextWp.distanceM.toDouble())).append(")")
                 }
             }
@@ -2151,31 +2151,41 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             when {
                 nextStep.maneuver == "arrive" && distToTurn <= 35.0 && lastGtr1Key != "${baseKey}_arr" -> {
                     lastGtr1Key = "${baseKey}_arr"
-                    sendGtr1Notification("🏁 TIBA DI TUJUAN", "${activeDestLabel.ifBlank { "Anda telah tiba" }}\n✅ Navigasi selesai")
+                    sendGtr1Notification("[FIN] TIBA DI TUJUAN", "${activeDestLabel.ifBlank { "Anda telah tiba" }}\nNavigasi selesai")
                 }
                 distToTurn <= 45.0 && lastGtr1Key != "${baseKey}_45" -> {
                     lastGtr1Key = "${baseKey}_45"
-                    sendGtr1Notification("$dirIcon ${formatDistance(distToTurn)} • $dirWord", bodyWithMeta)
+                    sendGtr1Notification("$dirIcon ${formatDistance(distToTurn)} | $dirWord", bodyWithMeta)
                 }
                 distToTurn in 110.0..180.0 && lastGtr1Key != "${baseKey}_150" && lastGtr1Key != "${baseKey}_45" -> {
                     lastGtr1Key = "${baseKey}_150"
-                    sendGtr1Notification("$dirIcon ${formatDistance(distToTurn)} • SIAP $dirWord", bodyWithMeta)
+                    sendGtr1Notification("$dirIcon ${formatDistance(distToTurn)} | SIAP $dirWord", bodyWithMeta)
                 }
             }
 
-            // Dedicated Waypoint Approaching alert (Pos 1, Summit, SPBU, Rest Area) for Redmi Watch / Mi Band
+            // Dedicated Waypoint Approaching alert (Pos 1, Summit, SPBU, Rest Area)
             if (nextWp != null && nextWp.distanceM <= 80) {
                 val wpKey = "wp_${nextWp.name}"
                 if (lastGtr1Key != wpKey) {
                     lastGtr1Key = wpKey
-                    val climbTxt = if (nextWp.climbM > 0) " • ↑${nextWp.climbM} m" else ""
+                    val climbTxt = if (nextWp.climbM > 0) " | +${nextWp.climbM} m" else ""
                     sendGtr1Notification(
-                        "🚩 ${nextWp.name} (${nextWp.distanceM} m)",
-                        "Mendekati titik ${nextWp.name}$climbTxt\n📍 Sisa total ${formatDistance(remainingDist)} • ⏱️ $arrivalStr"
+                        "[WP] ${nextWp.name} (${nextWp.distanceM} m)",
+                        "Mendekati ${nextWp.name}$climbTxt\nSisa ${formatDistance(remainingDist)} | Tiba $arrivalStr"
                     )
                 }
             }
         }
+    }
+
+    private fun sanitizeAsciiForWatch(input: String): String {
+        val sb = StringBuilder(input.length)
+        for (ch in input) {
+            if (ch == '\n' || (ch.code in 32..126)) {
+                sb.append(ch)
+            }
+        }
+        return sb.toString().replace(Regex(" {2,}"), " ").trim()
     }
 
     private fun createGtr1NotificationChannel() {
@@ -2201,12 +2211,14 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             return
         }
         try {
+            val cleanTitle = sanitizeAsciiForWatch(title)
+            val cleanBody = sanitizeAsciiForWatch(body)
             val mgr = getSystemService(NotificationManager::class.java)
             val notif = NotificationCompat.Builder(this, GTR1_CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_menu_directions)
-                .setContentTitle(title)
-                .setContentText(body.substringBefore("\n"))
-                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setContentTitle(cleanTitle)
+                .setContentText(cleanBody.substringBefore("\n"))
+                .setStyle(NotificationCompat.BigTextStyle().bigText(cleanBody))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
                 .setOnlyAlertOnce(false)
