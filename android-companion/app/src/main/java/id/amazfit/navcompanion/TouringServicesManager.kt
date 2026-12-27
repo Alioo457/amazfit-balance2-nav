@@ -31,7 +31,8 @@ data class RecordedTrackPoint(
     val lat: Double,
     val lon: Double,
     val eleM: Double,
-    val timestampMs: Long
+    val timestampMs: Long,
+    val speedKmh: Float = 0f
 )
 
 data class TripSummary(
@@ -50,7 +51,7 @@ data class TripSummary(
  */
 object TouringServicesManager {
 
-    private const val USER_AGENT = "AmazfitNav/5.0 (+https://github.com/just-era/amazfit-balance2-nav)"
+    private const val USER_AGENT = "AmazfitNav/5.2.2 (+https://github.com/just-era/amazfit-balance2-nav)"
 
     fun fetchWeatherSummary(lat: Double, lon: Double): String? {
         var conn: HttpURLConnection? = null
@@ -165,9 +166,15 @@ object TripRecorder {
     @Volatile var isRecording: Boolean = false
         private set
     private var startTimeMs: Long = 0L
+    private var lastTickMs: Long = 0L
+    private var movingMs: Long = 0L
     private var totalDistM: Double = 0.0
     private var maxSpeedKmh: Int = 0
     private var totalClimbM: Double = 0.0
+    private var totalDescentM: Double = 0.0
+    private var maxEleM: Double = Double.NaN
+    private var minEleM: Double = Double.NaN
+    private var maxGradientPct: Double = 0.0
     private var lastRefEleM: Double = Double.NaN
 
     fun start() {
@@ -176,8 +183,15 @@ object TripRecorder {
             totalDistM = 0.0
             maxSpeedKmh = 0
             totalClimbM = 0.0
+            totalDescentM = 0.0
+            maxEleM = Double.NaN
+            minEleM = Double.NaN
+            maxGradientPct = 0.0
             lastRefEleM = Double.NaN
-            startTimeMs = System.currentTimeMillis()
+            val now = System.currentTimeMillis()
+            startTimeMs = now
+            lastTickMs = now
+            movingMs = 0L
             isRecording = true
         }
     }
@@ -191,27 +205,47 @@ object TripRecorder {
 
     fun onLocation(location: Location) {
         if (!isRecording) return
-        val speedKmh = if (location.hasSpeed()) (location.speed * 3.6).roundToInt() else 0
+        val speedKmhF = if (location.hasSpeed()) (location.speed * 3.6f).coerceAtLeast(0f) else 0f
+        val speedKmh = speedKmhF.roundToInt()
         val rawAlt = if (location.hasAltitude()) location.altitude else Double.NaN
         val ele = if (!rawAlt.isNaN() && rawAlt != 0.0) rawAlt else Double.NaN
+        val now = System.currentTimeMillis()
         synchronized(lock) {
             if (!isRecording) return
             if (speedKmh > maxSpeedKmh) maxSpeedKmh = speedKmh
+            val dtMs = (now - lastTickMs).coerceIn(0L, 15000L)
+            lastTickMs = now
+            if (speedKmhF >= 1.5f) {
+                movingMs += dtMs
+            }
+
             val prev = points.lastOrNull()
+            var segDist = 0.0
             if (prev != null) {
-                val dist = GeoPoint(prev.lat, prev.lon).distanceToAsDouble(GeoPoint(location.latitude, location.longitude))
-                if (dist < 8.0) return
-                totalDistM += dist
+                segDist = GeoPoint(prev.lat, prev.lon).distanceToAsDouble(GeoPoint(location.latitude, location.longitude))
+                if (segDist < 8.0) return
+                totalDistM += segDist
+                if (speedKmhF < 1.5f) {
+                    val segDt = (now - prev.timestampMs).coerceIn(1000L, 15000L)
+                    movingMs += segDt
+                }
             }
             if (!ele.isNaN()) {
+                if (maxEleM.isNaN() || ele > maxEleM) maxEleM = ele
+                if (minEleM.isNaN() || ele < minEleM) minEleM = ele
                 if (lastRefEleM.isNaN()) {
                     lastRefEleM = ele
                 } else {
                     val diff = ele - lastRefEleM
                     if (diff in 2.0..45.0) {
                         totalClimbM += diff
+                        if (segDist >= 15.0) {
+                            val grad = (diff / segDist) * 100.0
+                            if (grad in 0.0..45.0 && grad > maxGradientPct) maxGradientPct = grad
+                        }
                         lastRefEleM = ele
                     } else if (diff in -45.0..-2.0) {
+                        totalDescentM += -diff
                         lastRefEleM = ele
                     } else if (kotlin.math.abs(diff) > 45.0) {
                         // Reset baseline on large GPS altitude jump without inflating climb
@@ -219,12 +253,21 @@ object TripRecorder {
                     }
                 }
             }
+            val effectiveSpeed = if (speedKmhF > 0.2f) {
+                speedKmhF
+            } else if (prev != null && segDist > 0.0) {
+                val segSec = ((now - prev.timestampMs) / 1000.0).coerceAtLeast(1.0)
+                ((segDist / segSec) * 3.6).toFloat().coerceIn(0f, 180f)
+            } else {
+                0f
+            }
             points.add(
                 RecordedTrackPoint(
                     lat = location.latitude,
                     lon = location.longitude,
                     eleM = ele,
-                    timestampMs = System.currentTimeMillis()
+                    timestampMs = now,
+                    speedKmh = effectiveSpeed
                 )
             )
         }
@@ -233,6 +276,36 @@ object TripRecorder {
     fun getSummary(): TripSummary {
         synchronized(lock) {
             return getSummaryLocked()
+        }
+    }
+
+    fun buildTripRecord(title: String, modeLabel: String): TripRecord? {
+        synchronized(lock) {
+            if (points.size < 2) return null
+            val endMs = System.currentTimeMillis()
+            val startMs = if (startTimeMs > 0L) startTimeMs else points.first().timestampMs
+            val durSec = ((endMs - startMs) / 1000L).coerceAtLeast(1L)
+            val movSec = (movingMs / 1000L).coerceIn(1L, durSec)
+            val avgKmh = if (movSec > 0L) (totalDistM / 1000.0) / (movSec / 3600.0) else 0.0
+            val snapshot = TripHistoryManager.downsamplePoints(points.toList(), maxPoints = 360)
+            return TripRecord(
+                id = "trip_${startMs}",
+                title = title.ifBlank { "Perjalanan Amazfit Nav" },
+                modeLabel = modeLabel.ifBlank { "Navigasi" },
+                startTimeMs = startMs,
+                endTimeMs = endMs,
+                distanceMeters = totalDistM,
+                durationSeconds = durSec,
+                movingSeconds = movSec,
+                avgSpeedKmh = avgKmh.coerceIn(0.0, 220.0),
+                maxSpeedKmh = maxSpeedKmh.coerceAtLeast(avgKmh.roundToInt()),
+                climbMeters = totalClimbM.roundToInt(),
+                descentMeters = totalDescentM.roundToInt(),
+                maxElevationM = if (maxEleM.isNaN()) 0.0 else maxEleM,
+                minElevationM = if (minEleM.isNaN()) 0.0 else minEleM,
+                maxGradientPct = maxGradientPct.roundToInt().coerceIn(0, 45),
+                points = snapshot
+            )
         }
     }
 
@@ -249,6 +322,10 @@ object TripRecorder {
 
     fun exportRecordedGpx(title: String): String? {
         val snapshot = synchronized(lock) { points.toList() }
+        return exportPointsToGpx(snapshot, title)
+    }
+
+    fun exportPointsToGpx(snapshot: List<RecordedTrackPoint>, title: String): String? {
         if (snapshot.size < 2) return null
 
         val isoFmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
@@ -258,7 +335,7 @@ object TripRecorder {
             .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
         val sb = StringBuilder(snapshot.size * 96 + 512)
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
-        sb.append("<gpx version=\"1.1\" creator=\"Amazfit &amp; Huawei Watch Nav v5.0\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n")
+        sb.append("<gpx version=\"1.1\" creator=\"Amazfit &amp; Huawei Watch Nav v5.2.2\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n")
         sb.append("  <metadata><name>").append(safeTitle).append("</name></metadata>\n")
         sb.append("  <trk>\n    <name>").append(safeTitle).append("</name>\n    <trkseg>\n")
         for (p in snapshot) {

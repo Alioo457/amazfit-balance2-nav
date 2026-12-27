@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -93,6 +94,9 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
     private lateinit var btnImportGpx: TextView
     private lateinit var btnQuickPoi: TextView
     private lateinit var btnRecordTrip: TextView
+    private lateinit var btnTripHistory: TextView
+    private var autoRecordedThisNav: Boolean = false
+    private var hasShownArrivalReport: Boolean = false
     private lateinit var navTopBanner: View
     private lateinit var tvNavArrow: TextView
     private lateinit var tvNavDistance: TextView
@@ -327,6 +331,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         btnImportGpx = findViewById(R.id.btnImportGpx)
         btnQuickPoi = findViewById(R.id.btnQuickPoi)
         btnRecordTrip = findViewById(R.id.btnRecordTrip)
+        btnTripHistory = findViewById(R.id.btnTripHistory)
         navTopBanner = findViewById(R.id.navTopBanner)
         tvNavArrow = findViewById(R.id.tvNavArrow)
         tvNavDistance = findViewById(R.id.tvNavDistance)
@@ -598,6 +603,10 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             toggleTripRecording()
         }
 
+        btnTripHistory.setOnClickListener {
+            showTripHistoryDialog()
+        }
+
         btnAddStop.setOnClickListener {
             showMultiStopDialog()
         }
@@ -789,35 +798,83 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
 
     private fun toggleTripRecording() {
         if (!TripRecorder.isRecording) {
+            autoRecordedThisNav = false
             TripRecorder.start()
             btnRecordTrip.text = "⏹️ Stop"
             btnRecordTrip.setTextColor(Color.parseColor("#00FF88"))
-            Toast.makeText(this, "⏺️ Merekam jejak perjalanan (GPX Recorder aktif)!", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "⏺️ Merekam jejak perjalanan (Laporan 3D & GPX aktif)!", Toast.LENGTH_SHORT).show()
         } else {
+            val defaultTitle = activeDestLabel.ifBlank {
+                "Rekaman ${SimpleDateFormat("dd MMM HH:mm", Locale("id", "ID")).format(Date())}"
+            }
+            val modeLbl = activeRoute?.mode?.shortLabel ?: selectedMode.shortLabel
+            val record = TripRecorder.buildTripRecord(defaultTitle, modeLbl)
             val summary = TripRecorder.stop()
+            autoRecordedThisNav = false
             btnRecordTrip.text = "⏺️ Rekam"
             btnRecordTrip.setTextColor(Color.parseColor("#FF5252"))
-            val msg = "Jarak: ${formatDistance(summary.distanceMeters)}\n" +
-                "Durasi: ${formatDuration(summary.durationSeconds.toDouble())}\n" +
-                "Kecepatan Maks: ${summary.maxSpeedKmh} km/j\n" +
-                "Total Tanjakan: ↑ ${summary.climbMeters} m\n" +
-                "Titik GPS terekam: ${summary.pointCount}"
-            val builder = AlertDialog.Builder(this)
-                .setTitle("📊 Ringkasan Rekaman Perjalanan")
-                .setMessage(msg)
-                .setNegativeButton("Tutup", null)
-            if (summary.pointCount >= 2) {
-                builder.setPositiveButton("💾 Simpan .gpx (Strava)") { _, _ ->
-                    val ts = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
-                    pendingGpxExportXml = TripRecorder.exportRecordedGpx("Amazfit Nav $ts")
-                    try {
-                        gpxExportLauncher.launch("rekaman_$ts.gpx")
-                    } catch (_: Exception) {
-                        Toast.makeText(this, "Tidak dapat membuka dialog simpan GPX", Toast.LENGTH_SHORT).show()
-                    }
+            if (record != null && summary.pointCount >= 2) {
+                TripHistoryManager.saveTrip(this, record)
+                openTripReport(record.id, isDemo = false)
+            } else {
+                Toast.makeText(
+                    this,
+                    "Rekaman terlalu singkat (${summary.pointCount} titik GPS). Bergerak minimal >15 m untuk Laporan 3D.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    private fun showTripHistoryDialog() {
+        val trips = TripHistoryManager.loadTrips(this)
+        val items = mutableListOf<String>()
+        val dateFmt = SimpleDateFormat("dd MMM HH:mm", Locale("id", "ID"))
+        for (t in trips) {
+            items.add("🏔️ ${t.title}\n    ${t.modeLabel} • ${formatDistance(t.distanceMeters)} • +${t.climbMeters} m • ${dateFmt.format(Date(t.endTimeMs))}")
+        }
+        items.add("✨ Preview Demo 3D (Touring Puncak Bromo 18.4 km)")
+
+        AlertDialog.Builder(this)
+            .setTitle("📊 Riwayat & Laporan 3D (${trips.size})")
+            .setItems(items.toTypedArray()) { _, which ->
+                if (which < trips.size) {
+                    openTripReport(trips[which].id, isDemo = false)
+                } else {
+                    openTripReport(null, isDemo = true)
                 }
             }
-            builder.show()
+            .setNegativeButton("Tutup", null)
+            .show()
+    }
+
+    private fun openTripReport(tripId: String?, isDemo: Boolean) {
+        val i = Intent(this, TripReportActivity::class.java).apply {
+            if (!tripId.isNullOrBlank()) putExtra(TripReportActivity.EXTRA_TRIP_ID, tripId)
+            putExtra(TripReportActivity.EXTRA_DEMO_MODE, isDemo)
+        }
+        startActivity(i)
+    }
+
+    private fun finalizeTripAndOpenReportIfEligible(minDistMeters: Double, minPoints: Int) {
+        if (!TripRecorder.isRecording) return
+        val summary = TripRecorder.getSummary()
+        val destTitle = activeDestLabel.ifBlank { "Perjalanan Amazfit Nav" }
+        val modeLbl = activeRoute?.mode?.shortLabel ?: selectedMode.shortLabel
+        val record = if (summary.pointCount >= minPoints && summary.distanceMeters >= minDistMeters) {
+            TripRecorder.buildTripRecord(destTitle, modeLbl)
+        } else {
+            null
+        }
+        TripRecorder.stop()
+        autoRecordedThisNav = false
+        runOnUiThread {
+            btnRecordTrip.text = "⏺️ Rekam"
+            btnRecordTrip.setTextColor(Color.parseColor("#FF5252"))
+            if (record != null) {
+                TripHistoryManager.saveTrip(this, record)
+                openTripReport(record.id, isDemo = false)
+            }
         }
     }
 
@@ -1631,6 +1688,13 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         isHeadingBackMode = route.isHeadingBack
         lastTurnStepIdx = -1
         currentStepInitialDist = 200.0
+        hasShownArrivalReport = false
+        if (!TripRecorder.isRecording) {
+            TripRecorder.start()
+            autoRecordedThisNav = true
+            btnRecordTrip.text = "⏹️ Stop"
+            btnRecordTrip.setTextColor(Color.parseColor("#00FF88"))
+        }
         btnHeadingBack.text = if (isHeadingBackMode) "↩️ Balik ✓" else "🔄 Balik"
 
         searchCard.visibility = View.GONE
@@ -1696,6 +1760,10 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
     }
 
     private fun stopActiveNavigation() {
+        if (autoRecordedThisNav && TripRecorder.isRecording && !hasShownArrivalReport) {
+            hasShownArrivalReport = true
+            finalizeTripAndOpenReportIfEligible(minDistMeters = 150.0, minPoints = 5)
+        }
         isNavigating = false
         activeRoute = null
         activeDestination = null
@@ -2128,7 +2196,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                 else -> "^^^" to "LURUS"
             }
             val metaLine = buildString {
-                append("Sisa ").append(formatDistance(remainingDist))
+                append(formatDistance(remainingDist))
                 if (arrivalStr.isNotBlank()) append(" | Tiba ").append(arrivalStr)
                 if (elevInfo.hasElevation) {
                     if (isHeadingBackMode && elevInfo.descentAheadM > elevInfo.climbAheadM) {
@@ -2171,9 +2239,18 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                     val climbTxt = if (nextWp.climbM > 0) " | +${nextWp.climbM} m" else ""
                     sendGtr1Notification(
                         "[WP] ${nextWp.name} (${nextWp.distanceM} m)",
-                        "Mendekati ${nextWp.name}$climbTxt\nSisa ${formatDistance(remainingDist)} | Tiba $arrivalStr"
+                        "Mendekati ${nextWp.name}$climbTxt\n${formatDistance(remainingDist)} | Tiba $arrivalStr"
                     )
                 }
+            }
+        }
+
+        // 3. Auto-Finish 3D Trip Report upon arriving at destination (independent of GTR 1 toggle)
+        if (nextStep.maneuver == "arrive" && distToTurn <= 35.0 && !hasShownArrivalReport && TripRecorder.isRecording) {
+            val summary = TripRecorder.getSummary()
+            if (summary.pointCount >= 3 && summary.distanceMeters >= 100.0) {
+                hasShownArrivalReport = true
+                finalizeTripAndOpenReportIfEligible(minDistMeters = 100.0, minPoints = 3)
             }
         }
     }
