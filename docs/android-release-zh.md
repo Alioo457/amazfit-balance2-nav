@@ -1,6 +1,6 @@
 # Android 版本发布与签名
 
-日常推送不会构建。只有新建并推送 vX.Y.Z 标签才会发布 Android APK。Zepp 工作流单独在 Actions 手动运行，华为手表不参与构建。
+日常推送不会构建。只有新建并推送 vX.Y.Z 标签才会发布 Android APK。Zepp 工作流随版本标签启动，等待 Android Release 创建后附加手表安装包和二维码，也可手动重试，华为手表不参与构建。
 
 ## 首次设置
 
