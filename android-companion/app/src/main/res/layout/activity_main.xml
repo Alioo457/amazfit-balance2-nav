@@ -53,7 +53,7 @@
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"
-                    android:hint="Cari tujuan di sini..."
+                    android:hint="@string/ui_cari_tujuan_di_sini"
                     android:textColor="#FFFFFF"
                     android:textColorHint="#829AB1"
                     android:textSize="15sp"
@@ -79,7 +79,7 @@
                     android:layout_marginStart="4dp"
                     android:paddingHorizontal="14dp"
                     android:gravity="center"
-                    android:text="Cari"
+                    android:text="@string/ui_cari"
                     android:textColor="#0B0F14"
                     android:textStyle="bold"
                     android:textSize="13sp"
@@ -115,7 +115,7 @@
                     android:layout_height="34dp"
                     android:paddingHorizontal="11dp"
                     android:gravity="center"
-                    android:text="🏠 Rumah"
+                    android:text="@string/ui_rumah"
                     android:textColor="#FFFFFF"
                     android:textSize="12sp"
                     android:textStyle="bold"
@@ -129,7 +129,7 @@
                     android:layout_marginStart="6dp"
                     android:paddingHorizontal="11dp"
                     android:gravity="center"
-                    android:text="🏢 Kantor"
+                    android:text="@string/ui_kantor"
                     android:textColor="#FFFFFF"
                     android:textSize="12sp"
                     android:textStyle="bold"
@@ -143,7 +143,7 @@
                     android:layout_marginStart="6dp"
                     android:paddingHorizontal="10dp"
                     android:gravity="center"
-                    android:text="⭐ Favorit"
+                    android:text="@string/ui_favorit"
                     android:textColor="#FFFFFF"
                     android:textSize="12sp"
                     android:textStyle="bold"
@@ -157,7 +157,7 @@
                     android:layout_marginStart="6dp"
                     android:paddingHorizontal="10dp"
                     android:gravity="center"
-                    android:text="⛰️ GPX"
+                    android:text="@string/ui_gpx"
                     android:textColor="#00FF88"
                     android:textSize="12sp"
                     android:textStyle="bold"
@@ -171,7 +171,7 @@
                     android:layout_marginStart="6dp"
                     android:paddingHorizontal="10dp"
                     android:gravity="center"
-                    android:text="⛽ POI"
+                    android:text="@string/ui_poi"
                     android:textColor="#FFC107"
                     android:textSize="12sp"
                     android:textStyle="bold"
@@ -185,7 +185,7 @@
                     android:layout_marginStart="6dp"
                     android:paddingHorizontal="10dp"
                     android:gravity="center"
-                    android:text="⏺️ Rekam"
+                    android:text="@string/ui_rekam"
                     android:textColor="#FF5252"
                     android:textSize="12sp"
                     android:textStyle="bold"
@@ -199,7 +199,7 @@
                     android:layout_marginStart="6dp"
                     android:paddingHorizontal="10dp"
                     android:gravity="center"
-                    android:text="📊 Laporan 3D"
+                    android:text="@string/ui_laporan_3d"
                     android:textColor="#FF8A65"
                     android:textSize="12sp"
                     android:textStyle="bold"
@@ -251,7 +251,7 @@
                     android:id="@+id/tvNavInstruction"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Belok kanan ke Jl. Sudirman"
+                    android:text="@string/ui_belok_kanan_ke_jl_sudirman"
                     android:textColor="#BCCCDC"
                     android:textSize="14sp"
                     android:maxLines="2"
@@ -391,7 +391,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="⌚ Menunggu Balance 2 • Tekan lama peta atau cari tujuan"
+                android:text="@string/ui_menunggu_balance_2_tekan_lama_peta_atau_cari_tujuan"
                 android:textColor="#D9E2EC"
                 android:textSize="13sp" />
         </LinearLayout>
@@ -418,7 +418,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Tujuan"
+                    android:text="@string/ui_tujuan"
                     android:textColor="#FFFFFF"
                     android:textSize="17sp"
                     android:textStyle="bold"
@@ -462,7 +462,7 @@
                         android:layout_height="36dp"
                         android:paddingHorizontal="12dp"
                         android:gravity="center"
-                        android:text="🚗 Mobil"
+                        android:text="@string/ui_mobil"
                         android:textColor="#FFFFFF"
                         android:textSize="12sp"
                         android:textStyle="bold"
@@ -475,7 +475,7 @@
                         android:layout_marginStart="6dp"
                         android:paddingHorizontal="12dp"
                         android:gravity="center"
-                        android:text="🏍️ Motor"
+                        android:text="@string/ui_motor"
                         android:textColor="#D9E2EC"
                         android:textSize="12sp"
                         android:textStyle="bold"
@@ -488,7 +488,7 @@
                         android:layout_marginStart="6dp"
                         android:paddingHorizontal="12dp"
                         android:gravity="center"
-                        android:text="🚴 Sepeda"
+                        android:text="@string/ui_sepeda"
                         android:textColor="#D9E2EC"
                         android:textSize="12sp"
                         android:textStyle="bold"
@@ -501,7 +501,7 @@
                         android:layout_marginStart="6dp"
                         android:paddingHorizontal="12dp"
                         android:gravity="center"
-                        android:text="🚶 Jalan"
+                        android:text="@string/ui_jalan"
                         android:textColor="#D9E2EC"
                         android:textSize="12sp"
                         android:textStyle="bold"
@@ -514,7 +514,7 @@
                         android:layout_marginStart="6dp"
                         android:paddingHorizontal="12dp"
                         android:gravity="center"
-                        android:text="⛰️ Hike"
+                        android:text="@string/ui_hike"
                         android:textColor="#D9E2EC"
                         android:textSize="12sp"
                         android:textStyle="bold"
@@ -527,7 +527,7 @@
                         android:layout_marginStart="6dp"
                         android:paddingHorizontal="12dp"
                         android:gravity="center"
-                        android:text="🚌 Bus"
+                        android:text="@string/ui_bus"
                         android:textColor="#D9E2EC"
                         android:textSize="12sp"
                         android:textStyle="bold"
@@ -546,7 +546,7 @@
                     android:id="@+id/cbAvoidTolls"
                     android:layout_width="wrap_content"
                     android:layout_height="30dp"
-                    android:text="Hindari Tol"
+                    android:text="@string/ui_hindari_tol"
                     android:textColor="#BCCCDC"
                     android:textSize="12sp" />
 
@@ -564,7 +564,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:text="Menghitung rute..."
+                android:text="@string/ui_menghitung_rute"
                 android:textColor="#00E5FF"
                 android:textSize="17sp"
                 android:textStyle="bold" />
@@ -576,7 +576,7 @@
                 android:layout_marginTop="2dp"
                 android:textColor="#9FB3C8"
                 android:textSize="12sp"
-                android:text="Siap dikirim ke Amazfit &amp; Huawei Watch" />
+                android:text="@string/ui_siap_dikirim_ke_amazfit_amp_huawei_watch" />
 
             <TextView
                 android:id="@+id/tvPreviewWeather"
@@ -600,7 +600,7 @@
                     android:layout_height="34dp"
                     android:layout_weight="1"
                     android:gravity="center"
-                    android:text="➕ Singgah (0)"
+                    android:text="@string/ui_singgah_0"
                     android:textColor="#00E5FF"
                     android:textSize="12sp"
                     android:textStyle="bold"
@@ -613,7 +613,7 @@
                     android:layout_weight="1"
                     android:layout_marginStart="6dp"
                     android:gravity="center"
-                    android:text="💾 Ekspor GPX"
+                    android:text="@string/ui_ekspor_gpx"
                     android:textColor="#00FF88"
                     android:textSize="12sp"
                     android:textStyle="bold"
@@ -632,7 +632,7 @@
                     android:layout_width="0dp"
                     android:layout_height="46dp"
                     android:layout_weight="1.5"
-                    android:text="▶ Mulai"
+                    android:text="@string/ui_mulai"
                     android:textStyle="bold" />
 
                 <Button
@@ -641,7 +641,7 @@
                     android:layout_height="46dp"
                     android:layout_weight="1"
                     android:layout_marginStart="6dp"
-                    android:text="📥 Offline" />
+                    android:text="@string/ui_offline" />
 
                 <Button
                     android:id="@+id/btnShowSteps"
@@ -649,7 +649,7 @@
                     android:layout_height="46dp"
                     android:layout_weight="1"
                     android:layout_marginStart="6dp"
-                    android:text="Langkah" />
+                    android:text="@string/ui_langkah" />
             </LinearLayout>
         </LinearLayout>
 
@@ -680,7 +680,7 @@
                         android:id="@+id/tvActiveEta"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="18 mnt (14.2 km)"
+                        android:text="@string/ui_18_mnt_14_2_km"
                         android:textColor="#00E676"
                         android:textSize="20sp"
                         android:textStyle="bold" />
@@ -690,7 +690,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="Tiba 20:15 • 0 km/j • ⌚ Balance 2"
+                        android:text="@string/ui_tiba_20_15_0_km_j_balance_2"
                         android:textColor="#9FB3C8"
                         android:textSize="13sp" />
                 </LinearLayout>
@@ -702,7 +702,7 @@
                     android:layout_marginEnd="6dp"
                     android:backgroundTint="#1E3A5F"
                     android:textColor="#00E5FF"
-                    android:text="🔄 Balik" />
+                    android:text="@string/ui_balik" />
 
                 <Button
                     android:id="@+id/btnStopNav"
@@ -710,7 +710,7 @@
                     android:layout_height="44dp"
                     android:backgroundTint="#E53935"
                     android:textColor="#FFFFFF"
-                    android:text="Akhiri" />
+                    android:text="@string/ui_akhiri" />
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>

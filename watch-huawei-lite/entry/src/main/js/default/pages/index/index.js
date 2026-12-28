@@ -2,6 +2,25 @@ import device from '@system.device'
 import brightness from '@system.brightness'
 import vibrator from '@system.vibrator'
 import { P2pClient, Message, Builder } from '../../common/wearengine'
+let chinese = false
+
+function tr(original, zh) {
+  return chinese ? zh : original
+}
+
+function vehicleName(value) {
+  if (!chinese) return value
+  switch (value) {
+    case 'Motor': return '摩托车'
+    case 'Mobil': return '驾车'
+    case 'Sepeda': return '骑行'
+    case 'Jalan': return '步行'
+    case 'Bus': return '公交'
+    case 'Hiking': return '徒步'
+    case 'Nav': return '导航'
+    default: return value
+  }
+}
 
 // Package name & SHA-256 fingerprint of your Android Companion app (without colons).
 // Update PHONE_FINGERPRINT with your Android keystore SHA-256 from AppGallery Connect.
@@ -18,9 +37,9 @@ function formatEta(seconds) {
   if (!seconds || isNaN(seconds) || seconds <= 0) return '--'
   const mins = Math.max(1, Math.round(seconds / 60))
   if (mins >= 60) {
-    return Math.floor(mins / 60) + 'j ' + (mins % 60) + 'm'
+    return Math.floor(mins / 60) + tr('j ', '时') + (mins % 60) + tr('m', '分')
   }
-  return mins + ' mnt'
+  return mins + tr(' mnt', '分')
 }
 
 function gradeColorStr(code) {
@@ -32,6 +51,8 @@ function gradeColorStr(code) {
 
 export default {
   data: {
+    sleepTitle: tr('Hemat Baterai', '省电模式'),
+    sleepHint: tr('Ketuk / Tunggu Belokan', '轻触或等待转弯'),
     isRect: false,
     scrW: '466px',
     scrH: '466px',
@@ -56,13 +77,13 @@ export default {
     metricW: '116px',
     hasMap: false,
     mapSrc: '',
-    distTurn: 'Siap',
-    streetName: 'Buka app Android',
-    etaText: '-- mnt',
+    distTurn: tr('Siap', '就绪'),
+    streetName: tr('Buka app Android', '请打开手机应用'),
+    etaText: tr('-- mnt', '-- 分'),
     totalDistText: '-- km',
     arrivalClock: '--:--',
-    speedText: '0 km/j',
-    statusText: 'Menghubungkan...',
+    speedText: tr('0 km/j', '0 km/h'),
+    statusText: tr('Menghubungkan...', '正在连接…'),
     hasSpeedLimit: false,
     speedLimit: 0,
     speedLimitText: '',
@@ -147,6 +168,15 @@ export default {
   },
 
   onInit() {
+    const locale = typeof this.$t === 'function' ? this.$t('nav.language') : 'id'
+    chinese = locale === 'zh-Hans'
+    this.sleepTitle = tr('Hemat Baterai', '省电模式')
+    this.sleepHint = tr('Ketuk / Tunggu Belokan', '轻触或等待转弯')
+    this.distTurn = tr('Siap', '就绪')
+    this.streetName = tr('Buka app Android', '请打开手机应用')
+    this.statusText = tr('Menghubungkan...', '正在连接…')
+    this.etaText = tr('-- mnt', '-- 分')
+    this.speedText = tr('0 km/j', '0 km/h')
     this.lastWakeMs = Date.now()
     try {
       device.getInfo({
@@ -254,7 +284,7 @@ export default {
       }
       this.wearInitTimer = setTimeout(startWhenReady, 120)
     } catch (e) {
-      this.statusText = 'WearEngine tidak aktif'
+      this.statusText = tr('WearEngine tidak aktif', 'Wear Engine 未启动')
     }
   },
 
@@ -268,10 +298,10 @@ export default {
 
       this.p2pClient.registerReceiver({
         onSuccess: () => {
-          this.statusText = 'Siap • Menunggu rute HP'
+          this.statusText = tr('Siap • Menunggu rute HP', '等待手机发送路线')
         },
         onFailure: (data, code) => {
-          const detail = (data && data.data) ? data.data : (data || (code !== undefined ? 'kode ' + code : 'gagal'))
+          const detail = (data && data.data) ? data.data : (data || (code !== undefined ? tr('kode ', '代码 ') + code : tr('gagal', '失败')))
           this.statusText = 'WearEngine: ' + detail
         },
         onReceiveMessage: (data) => {
@@ -290,7 +320,7 @@ export default {
         }
       })
     } catch (e) {
-      this.statusText = 'WearEngine err: ' + (e && e.message ? e.message : 'gagal')
+      this.statusText = tr('WearEngine err: ', 'Wear Engine 错误：') + (e && e.message ? e.message : tr('gagal', '失败'))
     }
   },
 
@@ -330,13 +360,13 @@ export default {
       this.showTrailHud = false
       this.showElevGraph = false
       this.showRoadFooter = true
-      this.distTurn = 'Siap'
-      this.streetName = 'Pilih tujuan / GPX di HP'
+      this.distTurn = tr('Siap', '就绪')
+      this.streetName = tr('Pilih tujuan / GPX di HP', '请在手机选择目的地或 GPX')
       this.turnBarW = '10px'
       this.etaText = '--'
       this.totalDistText = '--'
-      this.speedText = Math.round(nav.speedKmh || 0) + ' km/j'
-      this.statusText = (nav.vehicle || 'Motor') + ' • Terhubung'
+      this.speedText = Math.round(nav.speedKmh || 0) + tr(' km/j', ' km/h')
+      this.statusText = vehicleName(nav.vehicle || 'Motor') + tr(' • Terhubung', ' • 已连接')
       if (this.lastManeuver !== 'idle') {
         this.lastManeuver = 'idle'
         this.drawManeuverArrow('idle', false)
@@ -367,16 +397,16 @@ export default {
     const isBike = nav.vehicle === 'Sepeda'
     const isHbBanner = isHeadingBack && nav.nextStreet === 'Heading back'
     if (isOffRoute) {
-      this.distTurn = 'Keluar Jalur'
-      this.streetName = 'Kembali ' + (nav.offRouteDist || 0) + ' m ke rute'
+      this.distTurn = tr('Keluar Jalur', '偏离路线')
+      this.streetName = tr('Kembali ', '请返回 ') + (nav.offRouteDist || 0) + tr(' m ke rute', ' 米回到路线')
       this.dividerColor = '#FF3B30'
       if (now - this.lastOverspeedVibMs > 15000) {
         this.lastOverspeedVibMs = now
         this.vibrateDouble()
       }
     } else {
-      this.distTurn = isHbBanner ? 'Heading back' : formatDistance(nav.distanceToTurn)
-      this.streetName = isHbBanner ? 'Kembali ke Start' : (nav.nextStreet || nav.streetName || 'Ikuti rute')
+      this.distTurn = isHbBanner ? tr('Heading back', '返航') : formatDistance(nav.distanceToTurn)
+      this.streetName = isHbBanner ? tr('Kembali ke Start', '返回起点') : (nav.nextStreet || nav.streetName || tr('Ikuti rute', '沿路线行进'))
     }
     const pct = Math.max(5, Math.min(100, nav.turnProgress || 20))
     this.turnBarW = Math.max(10, Math.round((this.barMaxWNum * pct) / 100)) + 'px'
@@ -384,13 +414,13 @@ export default {
     this.etaText = formatEta(nav.etaSeconds)
     this.totalDistText = formatDistance(nav.totalDistance)
     this.arrivalClock = nav.arrivalTime || this.etaText
-    this.speedText = Math.round(nav.speedKmh || 0) + ' km/j'
-    this.statusText = (nav.vehicle || 'Nav') + (nav.arrivalTime ? ' • Tiba ' + nav.arrivalTime : ' • Aktif')
+    this.speedText = Math.round(nav.speedKmh || 0) + tr(' km/j', ' km/h')
+    this.statusText = vehicleName(nav.vehicle || 'Nav') + (nav.arrivalTime ? tr(' • Tiba ', ' • 到达 ') + nav.arrivalTime : tr(' • Aktif', ' • 导航中'))
 
     // Trail / Cycling HUD
     this.showTrailHud = isTrail
     if (isTrail) {
-      this.paceLabel = isBike ? ('🚴 ' + Math.round(nav.speedKmh || 0) + ' km/j') : ('⚡ ' + (nav.paceText || '--:--'))
+      this.paceLabel = isBike ? ('🚴 ' + Math.round(nav.speedKmh || 0) + tr(' km/j', ' km/h')) : ('⚡ ' + (nav.paceText || '--:--'))
       const wpName = nav.nextWpName || ''
       this.hasWaypoint = wpName.length > 0
       this.wpName = wpName
@@ -476,7 +506,7 @@ export default {
   },
 
   sendZoomCommand(z) {
-    this.statusText = 'Zoom ' + z + 'x'
+    this.statusText = tr('Zoom ', '缩放 ') + z + 'x'
     if (!this.p2pClient) return
     try {
       const builder = new Builder()
@@ -499,7 +529,7 @@ export default {
     this.compassBtnText = next ? '🔒N' : 'N↑'
     this.compassBorderColor = next ? '#FFD60A' : '#00E5FF'
     this.compassTextColor = next ? '#FFD60A' : '#FFFFFF'
-    this.statusText = next ? 'Kunci Utara (North-Up)' : 'Kompas (Heading-Up)'
+    this.statusText = next ? tr('Kunci Utara (North-Up)', '北向上') : tr('Kompas (Heading-Up)', '朝向向上')
     this.vibrateShort()
     if (!this.p2pClient) return
     try {

@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "华为手表全屏 OpenStreetMap 导航"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Amazfit 华为手表导航"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Amazfit 导航"
+    }
+  ]
+}

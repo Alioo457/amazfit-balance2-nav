@@ -109,7 +109,7 @@ class ShareStudio3DActivity : AppCompatActivity() {
             try {
                 photoPickerLauncher.launch("image/*")
             } catch (_: Exception) {
-                Toast.makeText(this, "Tidak dapat membuka galeri foto", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, localized("Tidak dapat membuka galeri foto", "无法打开相册"), Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -137,13 +137,13 @@ class ShareStudio3DActivity : AppCompatActivity() {
     }
 
     private fun updateChipsUI() {
-        chipToggle3D.text = if (show3D) "✓ Sudut 3D" else "Sudut 2D"
+        chipToggle3D.text = if (show3D) localized("✓ Sudut 3D", "✓ 3D 视角") else localized("Sudut 2D", "2D 视角")
         chipToggle3D.setTextColor(if (show3D) Color.parseColor("#FF8A65") else Color.parseColor("#94A3B8"))
 
-        chipToggleCurtain.text = if (showCurtain) "✓ Tirai Elevasi" else "Tirai Elevasi"
+        chipToggleCurtain.text = if (showCurtain) localized("✓ Tirai Elevasi", "✓ 海拔幕墙") else localized("Tirai Elevasi", "海拔幕墙")
         chipToggleCurtain.setTextColor(if (showCurtain) Color.parseColor("#FF8A65") else Color.parseColor("#94A3B8"))
 
-        chipToggleStats.text = if (showStats) "✓ Stats" else "Stats"
+        chipToggleStats.text = if (showStats) localized("✓ Stats", "✓ 数据") else localized("Stats", "数据")
         chipToggleStats.setTextColor(if (showStats) Color.parseColor("#FF8A65") else Color.parseColor("#94A3B8"))
     }
 
@@ -184,7 +184,7 @@ class ShareStudio3DActivity : AppCompatActivity() {
                     return@runOnUiThread
                 }
                 if (decoded == null) {
-                    Toast.makeText(this, "Gagal membaca foto dari galeri", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, localized("Gagal membaca foto dari galeri", "无法读取相册照片"), Toast.LENGTH_SHORT).show()
                     return@runOnUiThread
                 }
                 val old = loadedPhotoBitmap
@@ -199,11 +199,11 @@ class ShareStudio3DActivity : AppCompatActivity() {
     }
 
     private fun shareRenderedCard() {
-        Toast.makeText(this, "Menyiapkan kartu 3D HD (1080×1920)...", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, localized("Menyiapkan kartu 3D HD (1080×1920)...", "正在生成 3D 高清卡片（1080×1920）…"), Toast.LENGTH_SHORT).show()
         val bmp = try {
             preview3D.renderShareCardBitmap()
         } catch (_: Exception) {
-            Toast.makeText(this, "Gagal merender kartu 3D", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, localized("Gagal merender kartu 3D", "无法渲染 3D 卡片"), Toast.LENGTH_SHORT).show()
             return
         }
         thread {
@@ -224,19 +224,19 @@ class ShareStudio3DActivity : AppCompatActivity() {
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 if (outUri == null) {
-                    Toast.makeText(this, "Gagal menyimpan gambar share card", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, localized("Gagal menyimpan gambar share card", "无法保存分享卡片"), Toast.LENGTH_SHORT).show()
                     return@runOnUiThread
                 }
                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
                     type = "image/png"
                     putExtra(Intent.EXTRA_STREAM, outUri)
-                    putExtra(Intent.EXTRA_TEXT, "Rekaman perjalanan 3D via Amazfit Nav 🧭🏔️")
+                    putExtra(Intent.EXTRA_TEXT, localized("Rekaman perjalanan 3D via Amazfit Nav 🧭🏔️", "Amazfit 导航 3D 行程 🧭🏔️"))
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 try {
-                    startActivity(Intent.createChooser(shareIntent, "Bagikan Kartu 3D ke..."))
+                    startActivity(Intent.createChooser(shareIntent, localized("Bagikan Kartu 3D ke...", "分享 3D 卡片至…")))
                 } catch (_: Exception) {
-                    Toast.makeText(this, "Tidak ada aplikasi untuk membagikan gambar", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, localized("Tidak ada aplikasi untuk membagikan gambar", "没有可分享图片的应用"), Toast.LENGTH_SHORT).show()
                 }
             }
         }

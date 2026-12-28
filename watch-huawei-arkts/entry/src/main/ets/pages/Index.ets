@@ -4,6 +4,27 @@ import { util } from '@kit.ArkTS';
 import { fileUri } from '@kit.CoreFileKit';
 import { vibrator } from '@kit.SensorServiceKit';
 import { wearEngine } from '@kit.WearEngine';
+import { i18n } from '@kit.LocalizationKit';
+const language: string = i18n.System.getSystemLanguage();
+const chinese: boolean = language === 'zh' || language.startsWith('zh-Hans') || language === 'zh-CN' || language === 'zh-SG';
+
+function tr(original: string, zh: string): string {
+  return chinese ? zh : original
+}
+
+function vehicleName(value: string): string {
+  if (!chinese) return value
+  switch (value) {
+    case 'Motor': return '摩托车'
+    case 'Mobil': return '驾车'
+    case 'Sepeda': return '骑行'
+    case 'Jalan': return '步行'
+    case 'Bus': return '公交'
+    case 'Hiking': return '徒步'
+    case 'Nav': return '导航'
+    default: return value
+  }
+}
 
 // Package name & SHA-256 fingerprint of your Android Companion app (without colons).
 // Replace PHONE_FINGERPRINT with the SHA-256 fingerprint registered in AppGallery Connect.
@@ -59,9 +80,9 @@ function formatEta(seconds?: number): string {
   }
   const mins = Math.max(1, Math.round(seconds / 60));
   if (mins >= 60) {
-    return `${Math.floor(mins / 60)}j ${mins % 60}m`;
+    return `${Math.floor(mins / 60)}${tr('j ', '时')}${mins % 60}${tr('m', '分')}`;
   }
-  return `${mins} mnt`;
+  return `${mins}${tr(' mnt', '分')}`;
 }
 
 function gradeColorStr(code: number): string {
@@ -76,15 +97,15 @@ function gradeColorStr(code: number): string {
 struct Index {
   @State isRect: boolean = false;
   @State mapUri: string = '';
-  @State distTurn: string = 'Siap';
-  @State streetName: string = 'Buka app Android';
+  @State distTurn: string = tr('Siap', '就绪');
+  @State streetName: string = tr('Buka app Android', '请打开手机应用');
   @State turnProgress: number = 15;
-  @State etaText: string = '-- mnt';
+  @State etaText: string = tr('-- mnt', '-- 分');
   @State totalDistText: string = '-- km';
   @State arrivalClock: string = '--:--';
-  @State speedText: string = '0 km/j';
+  @State speedText: string = tr('0 km/j', '0 km/h');
   @State paceLabel: string = '';
-  @State statusText: string = 'Menghubungkan Wear Engine...';
+  @State statusText: string = tr('Menghubungkan Wear Engine...', '正在连接 Wear Engine…');
   @State speedLimit: number = 0;
   @State overspeed: boolean = false;
   @State zoom: number = 16;
@@ -192,7 +213,7 @@ struct Index {
 
   private async initWearEngine(): Promise<void> {
     if (!canIUse('SystemCapability.Health.WearEngine')) {
-      this.statusText = 'Wear Engine tidak tersedia';
+      this.statusText = tr('Wear Engine tidak tersedia', 'Wear Engine 不可用');
       return;
     }
     try {
@@ -200,7 +221,7 @@ struct Index {
       const deviceClient = wearEngine.getDeviceClient(ctx);
       const devices = await deviceClient.getConnectedDevices();
       if (!devices || devices.length === 0) {
-        this.statusText = 'HP belum terhubung';
+        this.statusText = tr('HP belum terhubung', '手机未连接');
         return;
       }
       this.peerDeviceId = devices[0].randomId;
@@ -212,9 +233,9 @@ struct Index {
       };
       await this.p2pClient.registerMessageReceiver(this.peerDeviceId, appParam, this.messageCallback);
       await this.p2pClient.registerFileReceiver(this.peerDeviceId, appParam, this.fileCallback);
-      this.statusText = 'Siap • Menunggu rute HP';
+      this.statusText = tr('Siap • Menunggu rute HP', '等待手机发送路线');
     } catch (_e) {
-      this.statusText = 'Menunggu izin Wear Engine';
+      this.statusText = tr('Menunggu izin Wear Engine', '等待 Wear Engine 授权');
     }
   }
 
@@ -257,13 +278,13 @@ struct Index {
       this.setSleepMode(false);
       this.showTrailHud = false;
       this.showElevGraph = false;
-      this.distTurn = 'Siap';
-      this.streetName = 'Pilih tujuan / GPX di HP';
+      this.distTurn = tr('Siap', '就绪');
+      this.streetName = tr('Pilih tujuan / GPX di HP', '请在手机选择目的地或 GPX');
       this.turnProgress = 10;
       this.etaText = '--';
       this.totalDistText = '--';
-      this.speedText = `${Math.round(nav.speedKmh ?? 0)} km/j`;
-      this.statusText = `${nav.vehicle ?? 'Motor'} • Terhubung`;
+      this.speedText = `${Math.round(nav.speedKmh ?? 0)}${tr(' km/j', ' km/h')}`;
+      this.statusText = `${vehicleName(nav.vehicle ?? 'Motor')}${tr(' • Terhubung', ' • 已连接')}`;
       if (this.lastManeuver !== 'idle') {
         this.lastManeuver = 'idle';
         this.drawManeuverArrow('idle', false);
@@ -296,28 +317,28 @@ struct Index {
     const isBike = nav.vehicle === 'Sepeda';
     const isHbBanner = isHeadingBack && nav.nextStreet === 'Heading back';
     if (isOffRoute) {
-      this.distTurn = 'Keluar Jalur';
-      this.streetName = `Kembali ${nav.offRouteDist ?? 0} m ke rute`;
+      this.distTurn = tr('Keluar Jalur', '偏离路线');
+      this.streetName = `${tr('Kembali ', '请返回 ')}${nav.offRouteDist ?? 0}${tr(' m ke rute', ' 米回到路线')}`;
       this.overspeed = true;
       if (now - this.lastOverspeedVibMs > 15000) {
         this.lastOverspeedVibMs = now;
         this.vibrateDouble();
       }
     } else {
-      this.distTurn = isHbBanner ? 'Heading back' : formatDistance(nav.distanceToTurn);
-      this.streetName = isHbBanner ? 'Kembali ke Start' : (nav.nextStreet || nav.streetName || 'Ikuti rute');
+      this.distTurn = isHbBanner ? tr('Heading back', '返航') : formatDistance(nav.distanceToTurn);
+      this.streetName = isHbBanner ? tr('Kembali ke Start', '返回起点') : (nav.nextStreet || nav.streetName || tr('Ikuti rute', '沿路线行进'));
     }
     this.turnProgress = Math.max(5, Math.min(100, nav.turnProgress ?? 20));
     this.etaText = formatEta(nav.etaSeconds);
     this.totalDistText = formatDistance(nav.totalDistance);
     this.arrivalClock = nav.arrivalTime || this.etaText;
-    this.speedText = `${Math.round(nav.speedKmh ?? 0)} km/j`;
-    this.statusText = `${nav.vehicle ?? 'Nav'}${nav.arrivalTime ? ` • Tiba ${nav.arrivalTime}` : ' • Aktif'}`;
+    this.speedText = `${Math.round(nav.speedKmh ?? 0)}${tr(' km/j', ' km/h')}`;
+    this.statusText = `${vehicleName(nav.vehicle ?? 'Nav')}${nav.arrivalTime ? `${tr(' • Tiba ', ' • 到达 ')}${nav.arrivalTime}` : tr(' • Aktif', ' • 导航中')}`;
 
     this.showTrailHud = isTrail;
     if (isTrail) {
-      this.paceLabel = isBike ? `🚴 ${Math.round(nav.speedKmh ?? 0)} km/j` : `⚡ ${nav.paceText || '--:--'}`;
-      this.wpName = nav.nextWpName || (isHeadingBack ? 'Start' : '');
+      this.paceLabel = isBike ? `🚴 ${Math.round(nav.speedKmh ?? 0)}${tr(' km/j', ' km/h')}` : `⚡ ${nav.paceText || '--:--'}`;
+      this.wpName = nav.nextWpName || (isHeadingBack ? tr('Start', '起点') : '');
       this.wpDistText = nav.nextWpName ? formatDistance(nav.nextWpDist) : '';
       this.wpClimbText = (nav.nextWpName && (nav.nextWpClimb ?? 0) > 0) ? `↑ ${nav.nextWpClimb} m` : '';
     }
@@ -354,7 +375,7 @@ struct Index {
   }
 
   private sendZoomCommand(z: number): void {
-    this.statusText = `Zoom ${z}x`;
+    this.statusText = `${tr('Zoom ', '缩放 ')}${z}x`;
     if (!this.p2pClient || !this.peerDeviceId) {
       return;
     }
@@ -410,7 +431,7 @@ struct Index {
   private toggleCompassLock(): void {
     this.lastWakeMs = Date.now();
     this.northUpLocked = !this.northUpLocked;
-    this.statusText = this.northUpLocked ? 'Kunci Utara (North-Up)' : 'Kompas (Heading-Up)';
+    this.statusText = this.northUpLocked ? tr('Kunci Utara (North-Up)', '北向上') : tr('Kompas (Heading-Up)', '朝向向上');
     this.drawCompass(0, this.northUpLocked);
     this.vibrateShort();
     if (!this.p2pClient || !this.peerDeviceId) {
@@ -854,11 +875,11 @@ struct Index {
       // 6. AMOLED Auto Screen-Off Battery Saver Curtain
       if (this.isSleeping) {
         Column({ space: 4 }) {
-          Text('Hemat Baterai')
+          Text(tr('Hemat Baterai', '省电模式'))
             .fontSize(15)
             .fontWeight(FontWeight.Bold)
             .fontColor('#334E68')
-          Text('Ketuk / Tunggu Belokan')
+          Text(tr('Ketuk / Tunggu Belokan', '轻触或等待转弯'))
             .fontSize(11)
             .fontColor('#243B53')
         }

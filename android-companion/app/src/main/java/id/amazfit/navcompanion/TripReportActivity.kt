@@ -58,9 +58,9 @@ class TripReportActivity : AppCompatActivity() {
             contentResolver.openOutputStream(uri)?.use { out ->
                 out.write(xml.toByteArray(Charsets.UTF_8))
             }
-            Toast.makeText(this, "✅ File .gpx berhasil disimpan!", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, localized("✅ File .gpx berhasil disimpan!", "✅ 已保存 GPX 文件"), Toast.LENGTH_LONG).show()
         } catch (_: Exception) {
-            Toast.makeText(this, "Gagal menyimpan file .gpx", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, localized("Gagal menyimpan file .gpx", "无法保存 GPX 文件"), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -100,14 +100,14 @@ class TripReportActivity : AppCompatActivity() {
         interactiveChartView.setTripRecord(rec)
 
         tvReportTitle.text = rec.title
-        val dateStr = SimpleDateFormat("dd MMM yyyy • HH:mm", Locale("id", "ID")).format(Date(rec.endTimeMs))
+        val dateStr = SimpleDateFormat(localized("dd MMM yyyy • HH:mm", "yyyy年MM月dd日 • HH:mm"), (if (simplifiedChinese) Locale.CHINA else Locale("id", "ID"))).format(Date(rec.endTimeMs))
         val distStr = formatDist(rec.distanceMeters)
         tvReportSubtitle.text = "${rec.modeLabel} • $distStr • $dateStr"
 
         findViewById<TextView>(R.id.tvStatDist).text = distStr
         findViewById<TextView>(R.id.tvStatClimb).text = "+${rec.climbMeters} m"
         findViewById<TextView>(R.id.tvStatDuration).text = TripHistoryManager.formatCompactDuration(rec.durationSeconds)
-        findViewById<TextView>(R.id.tvStatMaxSpeed).text = "${rec.maxSpeedKmh} km/j"
+        findViewById<TextView>(R.id.tvStatMaxSpeed).text = localized("${rec.maxSpeedKmh} km/j", "${rec.maxSpeedKmh} km/h")
 
         populateSplitsTab(rec)
         populateBadgesTab(rec)
@@ -149,7 +149,7 @@ class TripReportActivity : AppCompatActivity() {
             interactiveChartView.selectedIndex = idx
         }
         terrain3DView.onFlyoverStateChanged = { running ->
-            btnFlyover3D.text = if (running) "⏸ Pause 3D" else "▶ Flyover 3D"
+            btnFlyover3D.text = if (running) localized("⏸ Pause 3D", "⏸ 暂停 3D") else localized("▶ Flyover 3D", "▶ 3D 飞越")
         }
 
         // 3 Tabs
@@ -165,9 +165,9 @@ class TripReportActivity : AppCompatActivity() {
                 setSelection(rec.title.length)
             }
             AlertDialog.Builder(this)
-                .setTitle("Ubah Judul Perjalanan")
+                .setTitle(localized("Ubah Judul Perjalanan", "修改行程标题"))
                 .setView(input)
-                .setPositiveButton("Simpan") { _, _ ->
+                .setPositiveButton(localized("Simpan", "保存")) { _, _ ->
                     val updated = input.text.toString().trim()
                     if (updated.isNotBlank()) {
                         currentRecord = rec.copy(title = updated)
@@ -177,7 +177,7 @@ class TripReportActivity : AppCompatActivity() {
                         }
                     }
                 }
-                .setNegativeButton("Batal", null)
+                .setNegativeButton(localized("Batal", "取消"), null)
                 .show()
         }
 
@@ -199,7 +199,7 @@ class TripReportActivity : AppCompatActivity() {
             val rec = currentRecord ?: return@setOnClickListener
             val xml = TripRecorder.exportPointsToGpx(rec.points, rec.title)
             if (xml == null) {
-                Toast.makeText(this, "Data GPS tidak cukup untuk ekspor GPX", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, localized("Data GPS tidak cukup untuk ekspor GPX", "GPS 数据不足，无法导出 GPX"), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             pendingGpxXml = xml
@@ -207,7 +207,7 @@ class TripReportActivity : AppCompatActivity() {
             try {
                 gpxExportLauncher.launch(safeName)
             } catch (_: Exception) {
-                Toast.makeText(this, "Tidak dapat membuka dialog simpan GPX", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, localized("Tidak dapat membuka dialog simpan GPX", "无法打开 GPX 保存窗口"), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -243,7 +243,7 @@ class TripReportActivity : AppCompatActivity() {
         val ds = resources.displayMetrics.density
         if (splits.isEmpty()) {
             val tv = TextView(this).apply {
-                text = "Belum ada data split per kilometer."
+                text = localized("Belum ada data split per kilometer.", "暂无每公里分段数据")
                 setTextColor(Color.parseColor("#94A3B8"))
                 setPadding(0, (16 * ds).roundToInt(), 0, (16 * ds).roundToInt())
             }
@@ -263,7 +263,7 @@ class TripReportActivity : AppCompatActivity() {
                 ).apply { bottomMargin = (6 * ds).roundToInt() }
             }
             val tvKm = TextView(this).apply {
-                text = "KM ${s.kmIndex}"
+                text = localized("KM ${s.kmIndex}", "第 ${s.kmIndex} 公里")
                 setTextColor(Color.WHITE)
                 textSize = 13f
                 setTypeface(null, Typeface.BOLD)
@@ -276,7 +276,7 @@ class TripReportActivity : AppCompatActivity() {
                 }
             }
             val tvMeta = TextView(this).apply {
-                text = String.format(Locale.US, "%.1f km/j • %s • +%d m", s.avgSpeedKmh, TripHistoryManager.formatCompactDuration(s.durationSeconds), s.climbMeters)
+                text = String.format(Locale.US, localized("%.1f km/j • %s • +%d m", "%.1f km/h • %s • +%d m"), s.avgSpeedKmh, TripHistoryManager.formatCompactDuration(s.durationSeconds), s.climbMeters)
                 setTextColor(Color.parseColor("#CBD5E1"))
                 textSize = 11.5f
             }

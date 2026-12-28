@@ -122,7 +122,7 @@ object GpxAndElevationManager {
                                 if (inWpt) {
                                     rawWaypoints.add(
                                         RouteWaypoint(
-                                            name = curName.ifBlank { "Waypoint ${rawWaypoints.size + 1}" },
+                                            name = curName.ifBlank { localized("Waypoint ${rawWaypoints.size + 1}", "途经点 ${rawWaypoints.size + 1}") },
                                             location = GeoPoint(curLat, curLon),
                                             elevationM = curEle
                                         )
@@ -182,7 +182,7 @@ object GpxAndElevationManager {
             totalDistanceMeters = totalDist,
             totalDurationSeconds = durationSec,
             summaryLabel = "GPX: $label",
-            engineUsed = "GPX Trail",
+            engineUsed = localized("GPX Trail", "GPX 轨迹"),
             elevations = if (hasValidEle) eleArray else DoubleArray(0),
             waypoints = projectedWps
         )
@@ -192,7 +192,7 @@ object GpxAndElevationManager {
      * Exports any planned or active RouteResult (with waypoints & elevations) to a standard GPX 1.1 XML string.
      */
     fun exportRouteToGpx(route: RouteResult, title: String): String {
-        val safeTitle = escapeXml(title.ifBlank { "Amazfit Nav Route" })
+        val safeTitle = escapeXml(title.ifBlank { localized("Amazfit Nav Route", "Amazfit 导航路线") })
         val sb = StringBuilder(route.geometry.size * 64 + 512)
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
         sb.append("<gpx version=\"1.1\" creator=\"Amazfit &amp; Huawei Watch Nav v5.0\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n")
@@ -338,7 +338,7 @@ object GpxAndElevationManager {
         }
         revWps.add(
             RouteWaypoint(
-                name = "Start",
+                name = localized("Start", "起点"),
                 location = revGeom.last(),
                 elevationM = revEles.lastOrNull() ?: Double.NaN,
                 shapeIndex = revGeom.lastIndex
@@ -346,7 +346,7 @@ object GpxAndElevationManager {
         )
         revWps.sortBy { it.shapeIndex }
 
-        val steps = generateTrailTurnSteps(revGeom, cum, "Start")
+        val steps = generateTrailTurnSteps(revGeom, cum, localized("Start", "起点"))
         val speedMs = when (original.mode) {
             VehicleMode.HIKE -> 1.05
             VehicleMode.WALK -> 1.25
@@ -363,7 +363,7 @@ object GpxAndElevationManager {
             steps = steps,
             totalDistanceMeters = totalDist,
             totalDurationSeconds = durationSec,
-            summaryLabel = "Heading back → Start",
+            summaryLabel = localized("Heading back → Start", "返航 → 起点"),
             engineUsed = original.engineUsed,
             elevations = revEles,
             waypoints = revWps,
@@ -561,7 +561,7 @@ object GpxAndElevationManager {
         if (maxEle - minEle < 40.0 || maxIdx <= 2) return emptyList()
         return listOf(
             RouteWaypoint(
-                name = "Summit",
+                name = localized("Summit", "山顶"),
                 location = geom[maxIdx],
                 elevationM = maxEle,
                 shapeIndex = maxIdx
@@ -583,7 +583,7 @@ object GpxAndElevationManager {
             NavStep(
                 maneuver = "straight",
                 streetName = destLabel,
-                instruction = "Ikuti jalur menuju $destLabel",
+                instruction = localized("Ikuti jalur menuju $destLabel", "沿轨迹前往$destLabel"),
                 location = geom.first(),
                 shapeIndex = 0,
                 distanceMeters = 0.0,
@@ -605,10 +605,10 @@ object GpxAndElevationManager {
             var delta = (bOut - bIn + 540.0) % 360.0 - 180.0
             if (abs(delta) >= 42.0) {
                 val (maneuver, instr) = when {
-                    delta <= -120.0 -> "sharp-left" to "Belok tajam ke kiri"
-                    delta <= -42.0 -> "turn-left" to "Belok kiri mengikuti jalur"
-                    delta >= 120.0 -> "sharp-right" to "Belok tajam ke kanan"
-                    else -> "turn-right" to "Belok kanan mengikuti jalur"
+                    delta <= -120.0 -> "sharp-left" to localized("Belok tajam ke kiri", "向左急转")
+                    delta <= -42.0 -> "turn-left" to localized("Belok kiri mengikuti jalur", "沿轨迹左转")
+                    delta >= 120.0 -> "sharp-right" to localized("Belok tajam ke kanan", "向右急转")
+                    else -> "turn-right" to localized("Belok kanan mengikuti jalur", "沿轨迹右转")
                 }
                 val segDist = cum[i] - lastStepCum
                 steps.add(
@@ -631,7 +631,7 @@ object GpxAndElevationManager {
             NavStep(
                 maneuver = "arrive",
                 streetName = destLabel,
-                instruction = "Tiba di $destLabel",
+                instruction = localized("Tiba di $destLabel", "到达$destLabel"),
                 location = geom.last(),
                 shapeIndex = geom.lastIndex,
                 distanceMeters = finalSeg.coerceAtLeast(0.0),

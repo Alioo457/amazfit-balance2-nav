@@ -60,7 +60,7 @@
 
   <!-- 6. AMOLED AUTO SCREEN-OFF BATTERY SAVER CURTAIN -->
   <div class="sleep-curtain" if="{{ isSleeping }}" onclick="wakeFromSleep" style="left: 0px; top: 0px; width: {{ scrW }}; height: {{ scrH }};">
-    <text class="sleep-title">Hemat Baterai</text>
-    <text class="sleep-sub">Ketuk / Tunggu Belokan</text>
+    <text class="sleep-title">{{ sleepTitle }}</text>
+    <text class="sleep-sub">{{ sleepHint }}</text>
   </div>
 </stack>

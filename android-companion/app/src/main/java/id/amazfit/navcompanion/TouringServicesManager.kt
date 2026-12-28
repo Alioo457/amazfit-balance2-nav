@@ -13,11 +13,11 @@ import java.util.TimeZone
 import kotlin.math.roundToInt
 
 enum class PoiCategory(val label: String, val icon: String, val overpassFilter: String) {
-    FUEL("SPBU / Bensin", "⛽", """nwr["amenity"="fuel"]"""),
-    MOSQUE("Masjid / Musholla", "🕌", """nwr["amenity"="place_of_worship"]["religion"="muslim"]"""),
-    CAFE("Rest Area / Kafe", "☕", """nwr["amenity"~"cafe|restaurant|fast_food"]"""),
-    WORKSHOP("Bengkel Motor/Sepeda", "🔧", """nwr["shop"~"motorcycle|car_repair|bicycle"]"""),
-    CLINIC("Klinik / RS / Apotek", "🏥", """nwr["amenity"~"hospital|clinic|pharmacy"]""")
+    FUEL(localized("SPBU / Bensin", "加油站"), "⛽", """nwr["amenity"="fuel"]"""),
+    MOSQUE(localized("Masjid / Musholla", "清真寺或祈祷室"), "🕌", """nwr["amenity"="place_of_worship"]["religion"="muslim"]"""),
+    CAFE(localized("Rest Area / Kafe", "休息区或咖啡店"), "☕", """nwr["amenity"~"cafe|restaurant|fast_food"]"""),
+    WORKSHOP(localized("Bengkel Motor/Sepeda", "摩托车或自行车维修店"), "🔧", """nwr["shop"~"motorcycle|car_repair|bicycle"]"""),
+    CLINIC(localized("Klinik / RS / Apotek", "诊所、医院或药店"), "🏥", """nwr["amenity"~"hospital|clinic|pharmacy"]""")
 }
 
 data class NearbyPoi(
@@ -86,7 +86,7 @@ object TouringServicesManager {
 
             if (temp.isNaN()) return null
             val (icon, desc) = weatherCodeInfo(code)
-            String.format(Locale.US, "%s %.0f°C %s • Hujan %d%% • Angin %d km/j", icon, temp, desc, rainPct, wind)
+            String.format(Locale.US, localized("%s %.0f°C %s • Hujan %d%% • Angin %d km/j", "%s %.0f°C %s • 降雨 %d%% • 风速 %d km/h"), icon, temp, desc, rainPct, wind)
         } catch (_: Exception) {
             null
         } finally {
@@ -95,14 +95,14 @@ object TouringServicesManager {
     }
 
     private fun weatherCodeInfo(code: Int): Pair<String, String> = when (code) {
-        0 -> "☀️" to "Cerah"
-        1, 2 -> "🌤️" to "Cerah Berawan"
-        3 -> "☁️" to "Berawan"
-        45, 48 -> "🌫️" to "Berkabut"
-        51, 53, 55, 61, 63, 80, 81 -> "🌧️" to "Hujan"
-        65, 82 -> "⛈️" to "Hujan Lebat"
-        95, 96, 99 -> "⛈️" to "Badai Petir"
-        else -> "⛅" to "Berawan"
+        0 -> "☀️" to localized("Cerah", "晴")
+        1, 2 -> "🌤️" to localized("Cerah Berawan", "晴间多云")
+        3 -> "☁️" to localized("Berawan", "多云")
+        45, 48 -> "🌫️" to localized("Berkabut", "雾")
+        51, 53, 55, 61, 63, 80, 81 -> "🌧️" to localized("Hujan", "雨")
+        65, 82 -> "⛈️" to localized("Hujan Lebat", "大雨")
+        95, 96, 99 -> "⛈️" to localized("Badai Petir", "雷暴")
+        else -> "⛅" to localized("Berawan", "多云")
     }
 
     fun searchNearbyPois(center: GeoPoint, category: PoiCategory, radiusM: Int = 3500): List<NearbyPoi> {
@@ -290,8 +290,8 @@ object TripRecorder {
             val snapshot = TripHistoryManager.downsamplePoints(points.toList(), maxPoints = 360)
             return TripRecord(
                 id = "trip_${startMs}",
-                title = title.ifBlank { "Perjalanan Amazfit Nav" },
-                modeLabel = modeLabel.ifBlank { "Navigasi" },
+                title = title.ifBlank { localized("Perjalanan Amazfit Nav", "Amazfit 导航行程") },
+                modeLabel = modeLabel.ifBlank { localized("Navigasi", "导航") },
                 startTimeMs = startMs,
                 endTimeMs = endMs,
                 distanceMeters = totalDistM,
@@ -331,7 +331,7 @@ object TripRecorder {
         val isoFmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
             timeZone = TimeZone.getTimeZone("UTC")
         }
-        val safeTitle = title.ifBlank { "Rekaman Perjalanan" }
+        val safeTitle = title.ifBlank { localized("Rekaman Perjalanan", "行程记录") }
             .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
         val sb = StringBuilder(snapshot.size * 96 + 512)
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")

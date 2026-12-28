@@ -121,8 +121,8 @@ object TripHistoryManager {
                 out.add(
                     TripRecord(
                         id = obj.optString("id", "trip_$i"),
-                        title = obj.optString("title", "Perjalanan"),
-                        modeLabel = obj.optString("mode", "Navigasi"),
+                        title = obj.optString("title", localized("Perjalanan", "行程")),
+                        modeLabel = obj.optString("mode", localized("Navigasi", "导航")),
                         startTimeMs = obj.optLong("startMs", 0L),
                         endTimeMs = obj.optLong("endMs", 0L),
                         distanceMeters = obj.optDouble("distM", 0.0),
@@ -262,9 +262,9 @@ object TripHistoryManager {
             badges.add(
                 TripBadge(
                     icon = "🏔️",
-                    title = "Puncak Tertinggi",
-                    value = "${record.maxElevationM.roundToInt()} mdpl",
-                    subtitle = "Rentang ${record.minElevationM.roundToInt()}–${record.maxElevationM.roundToInt()} m",
+                    title = localized("Puncak Tertinggi", "最高点"),
+                    value = localized("${record.maxElevationM.roundToInt()} mdpl", "海拔 ${record.maxElevationM.roundToInt()} 米"),
+                    subtitle = localized("Rentang ${record.minElevationM.roundToInt()}–${record.maxElevationM.roundToInt()} m", "范围 ${record.minElevationM.roundToInt()}–${record.maxElevationM.roundToInt()} 米"),
                     accentColorHex = "#FF7043"
                 )
             )
@@ -272,20 +272,20 @@ object TripHistoryManager {
         badges.add(
             TripBadge(
                 icon = "⚡",
-                title = "Top Speed",
-                value = "${record.maxSpeedKmh} km/j",
-                subtitle = String.format("Rata-rata %.1f km/j", record.avgSpeedKmh),
+                title = localized("Top Speed", "最高速度"),
+                value = localized("${record.maxSpeedKmh} km/j", "${record.maxSpeedKmh} km/h"),
+                subtitle = String.format(localized("Rata-rata %.1f km/j", "平均 %.1f km/h"), record.avgSpeedKmh),
                 accentColorHex = "#00E5FF"
             )
         )
         if (record.climbMeters > 10 || record.maxGradientPct > 2) {
-            val gradLabel = if (record.maxGradientPct > 0) "${record.maxGradientPct}% Curam" else "+${record.climbMeters} m"
+            val gradLabel = if (record.maxGradientPct > 0) localized("${record.maxGradientPct}% Curam", "坡度 ${record.maxGradientPct}%") else "+${record.climbMeters} m"
             badges.add(
                 TripBadge(
                     icon = "🔥",
-                    title = "Tanjakan Tercuram",
+                    title = localized("Tanjakan Tercuram", "最陡爬坡"),
                     value = gradLabel,
-                    subtitle = "Total nanjak +${record.climbMeters} m • Turun -${record.descentMeters} m",
+                    subtitle = localized("Total nanjak +${record.climbMeters} m • Turun -${record.descentMeters} m", "累计爬升 ${record.climbMeters} 米 • 下降 ${record.descentMeters} 米"),
                     accentColorHex = "#FFB300"
                 )
             )
@@ -298,9 +298,9 @@ object TripHistoryManager {
         badges.add(
             TripBadge(
                 icon = "⏱️",
-                title = "Efisiensi Gerak",
+                title = localized("Efisiensi Gerak", "移动效率"),
                 value = "$efficiencyPct%",
-                subtitle = "Bergerak ${formatCompactDuration(record.movingSeconds)} dari ${formatCompactDuration(record.durationSeconds)}",
+                subtitle = localized("Bergerak ${formatCompactDuration(record.movingSeconds)} dari ${formatCompactDuration(record.durationSeconds)}", "移动 ${formatCompactDuration(record.movingSeconds)}，总计 ${formatCompactDuration(record.durationSeconds)}"),
                 accentColorHex = "#00E676"
             )
         )
@@ -313,9 +313,9 @@ object TripHistoryManager {
         val m = (s % 3600L) / 60L
         val sec = s % 60L
         return when {
-            h > 0L -> String.format("%dj %02dm", h, m)
-            m > 0L -> String.format("%dm %02ds", m, sec)
-            else -> "${sec}s"
+            h > 0L -> String.format(localized("%dj %02dm", "%d小时%02d分"), h, m)
+            m > 0L -> String.format(localized("%dm %02ds", "%d分%02d秒"), m, sec)
+            else -> localized("${sec}s", "${sec}秒")
         }
     }
 
@@ -345,8 +345,8 @@ object TripHistoryManager {
         }
         return TripRecord(
             id = "demo_bromo_3d",
-            title = "Touring Puncak Bromo (Demo 3D)",
-            modeLabel = "Motor",
+            title = localized("Touring Puncak Bromo (Demo 3D)", "布罗莫火山之旅（3D 示例）"),
+            modeLabel = localized("Motor", "摩托车"),
             startTimeMs = startMs,
             endTimeMs = now,
             distanceMeters = 18420.0,

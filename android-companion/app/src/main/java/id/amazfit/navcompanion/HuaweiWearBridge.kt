@@ -27,7 +27,7 @@ object HuaweiWearBridge {
 
     @Volatile private var connectedDevice: Device? = null
     @Volatile private var connectedName: String = ""
-    @Volatile private var lastStatusMessage: String = "Belum terhubung"
+    @Volatile private var lastStatusMessage: String = localized("Belum terhubung", "未连接")
     @Volatile private var activeP2pClient: P2pClient? = null
     @Volatile private var receiver: Receiver? = null
     @Volatile private var mapSlot: Int = 0
@@ -53,8 +53,8 @@ object HuaweiWearBridge {
         if (!SavedPlacesManager.isHuaweiEnabled(context)) {
             connectedDevice = null
             connectedName = ""
-            lastStatusMessage = "Nonaktif"
-            onResult?.invoke(false, "Mode Huawei Watch belum diaktifkan")
+            lastStatusMessage = localized("Nonaktif", "已关闭")
+            onResult?.invoke(false, localized("Mode Huawei Watch belum diaktifkan", "尚未开启华为手表模式"))
             return
         }
 
@@ -66,7 +66,7 @@ object HuaweiWearBridge {
                     if (!hasDevices) {
                         connectedDevice = null
                         connectedName = ""
-                        lastStatusMessage = "Tidak ada jam Huawei terhubung di Huawei Health"
+                        lastStatusMessage = localized("Tidak ada jam Huawei terhubung di Huawei Health", "华为运动健康未连接手表")
                         onResult?.invoke(false, lastStatusMessage)
                         return@addOnSuccessListener
                     }
@@ -75,13 +75,13 @@ object HuaweiWearBridge {
                 .addOnFailureListener { e ->
                     connectedDevice = null
                     connectedName = ""
-                    lastStatusMessage = "Huawei Health / Wear Engine belum siap (${e.message ?: "error"})"
+                    lastStatusMessage = localized("Huawei Health / Wear Engine belum siap (${e.message ?: "error"})", "华为运动健康或 Wear Engine 尚未就绪 (${e.message ?: "error"})")
                     onResult?.invoke(false, lastStatusMessage)
                 }
         } catch (t: Throwable) {
             connectedDevice = null
             connectedName = ""
-            lastStatusMessage = "Huawei Wear Engine tidak tersedia (${t.message ?: "HMS"})"
+            lastStatusMessage = localized("Huawei Wear Engine tidak tersedia (${t.message ?: "HMS"})", "华为 Wear Engine 不可用 (${t.message ?: "HMS"})")
             onResult?.invoke(false, lastStatusMessage)
         }
     }
@@ -101,18 +101,18 @@ object HuaweiWearBridge {
                             }
 
                             override fun onCancel() {
-                                lastStatusMessage = "Izin Wear Engine ditolak di Huawei Health"
+                                lastStatusMessage = localized("Izin Wear Engine ditolak di Huawei Health", "华为运动健康拒绝了 Wear Engine 授权")
                                 onResult?.invoke(false, lastStatusMessage)
                             }
                         }, Permission.DEVICE_MANAGER)
                     }
                 }
                 .addOnFailureListener { e ->
-                    lastStatusMessage = "Gagal cek izin Wear Engine (${e.message ?: "error"})"
+                    lastStatusMessage = localized("Gagal cek izin Wear Engine (${e.message ?: "error"})", "无法检查 Wear Engine 权限 (${e.message ?: "error"})")
                     onResult?.invoke(false, lastStatusMessage)
                 }
         } catch (t: Throwable) {
-            lastStatusMessage = "Auth Wear Engine error (${t.message ?: "HMS"})"
+            lastStatusMessage = localized("Auth Wear Engine error (${t.message ?: "HMS"})", "Wear Engine 授权失败 (${t.message ?: "HMS"})")
             onResult?.invoke(false, lastStatusMessage)
         }
     }
@@ -125,7 +125,7 @@ object HuaweiWearBridge {
                     if (dev == null) {
                         connectedDevice = null
                         connectedName = ""
-                        lastStatusMessage = "Jam Huawei terpasang tapi tidak terkoneksi Bluetooth"
+                        lastStatusMessage = localized("Jam Huawei terpasang tapi tidak terkoneksi Bluetooth", "华为手表已配对，蓝牙未连接")
                         onResult?.invoke(false, lastStatusMessage)
                         return@addOnSuccessListener
                     }
@@ -141,10 +141,10 @@ object HuaweiWearBridge {
                         if (code == WearEngineErrorCode.ERROR_CODE_P2P_WATCH_APP_RUNNING ||
                             code == WearEngineErrorCode.ERROR_CODE_P2P_WATCH_APP_NOT_RUNNING
                         ) {
-                            lastStatusMessage = "Terhubung: $connectedName ✓"
+                            lastStatusMessage = localized("Terhubung: $connectedName ✓", "已连接 $connectedName ✓")
                             onResult?.invoke(true, lastStatusMessage)
                         } else {
-                            lastStatusMessage = "Jam $connectedName terhubung (app jam belum terpasang / kode $code)"
+                            lastStatusMessage = localized("Jam $connectedName terhubung (app jam belum terpasang / kode $code)", "已连接 $connectedName（未安装手表应用，代码 $code）")
                             onResult?.invoke(true, lastStatusMessage)
                         }
                     }
@@ -152,13 +152,13 @@ object HuaweiWearBridge {
                 .addOnFailureListener { e ->
                     connectedDevice = null
                     connectedName = ""
-                    lastStatusMessage = "Gagal baca perangkat Huawei (${e.message ?: "error"})"
+                    lastStatusMessage = localized("Gagal baca perangkat Huawei (${e.message ?: "error"})", "无法读取华为设备 (${e.message ?: "error"})")
                     onResult?.invoke(false, lastStatusMessage)
                 }
         } catch (t: Throwable) {
             connectedDevice = null
             connectedName = ""
-            lastStatusMessage = "Gagal hubungkan Huawei Watch (${t.message ?: "error"})"
+            lastStatusMessage = localized("Gagal hubungkan Huawei Watch (${t.message ?: "error"})", "无法连接华为手表 (${t.message ?: "error"})")
             onResult?.invoke(false, lastStatusMessage)
         }
     }

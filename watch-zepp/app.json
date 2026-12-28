@@ -799,6 +799,9 @@
     }
   },
   "i18n": {
+    "zh-CN": {
+      "appName": "Amazfit 导航"
+    },
     "en-US": {
       "appName": "Amazfit Nav"
     }

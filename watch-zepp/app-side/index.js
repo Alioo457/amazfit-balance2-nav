@@ -48,7 +48,7 @@ AppSideService(
         }
 
         if (!body) {
-          res(null, { ok: false, error: 'Respons HP kosong' })
+          res(null, { ok: false, error: 'EMPTY_PHONE_RESPONSE' })
           return
         }
 
@@ -69,7 +69,7 @@ AppSideService(
         const msg = err && err.message ? err.message : String(err)
         res(null, {
           ok: false,
-          error: 'HP: ' + msg.slice(0, 26)
+          error: 'PHONE_ERROR: ' + msg.slice(0, 26)
         })
       }
     },

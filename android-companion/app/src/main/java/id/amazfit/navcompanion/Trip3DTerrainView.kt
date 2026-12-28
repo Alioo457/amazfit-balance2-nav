@@ -424,7 +424,7 @@ class Trip3DTerrainView @JvmOverloads constructor(
         if (pts.size < 2) {
             textPaint.textSize = 15f * densityScale
             textPaint.textAlign = Paint.Align.CENTER
-            canvas.drawText("Belum ada data jejak GPS", w * 0.5f, h * 0.5f, textPaint)
+            canvas.drawText(localized("Belum ada data jejak GPS", "暂无 GPS 轨迹数据"), w * 0.5f, h * 0.5f, textPaint)
             return
         }
 
@@ -508,8 +508,8 @@ class Trip3DTerrainView @JvmOverloads constructor(
         }
 
         // 7. START & FINISH 3D Pins
-        drawPin(canvas, routeProj.first(), groundProj.first(), "START", Color.parseColor("#00E676"), densityScale)
-        drawPin(canvas, routeProj.last(), groundProj.last(), "FINISH", Color.parseColor("#FF6D00"), densityScale)
+        drawPin(canvas, routeProj.first(), groundProj.first(), localized("START", "起点"), Color.parseColor("#00E676"), densityScale)
+        drawPin(canvas, routeProj.last(), groundProj.last(), localized("FINISH", "终点"), Color.parseColor("#FF6D00"), densityScale)
 
         // 8. Selected Scrubber Dot & Floating Glass Tooltip (only in interactive report mode)
         if (showTooltip && !isExport && selectedIndex in routeProj.indices) {
@@ -532,7 +532,7 @@ class Trip3DTerrainView @JvmOverloads constructor(
             val km = cumKm.getOrElse(selectedIndex) { 0f }
             val ele = pointEleM.getOrElse(selectedIndex) { 0f }.roundToInt()
             val spd = pointSpeedKmh.getOrElse(selectedIndex) { 0f }.roundToInt()
-            val tipText = String.format("KM %.1f • %d m • %d km/j", km, ele, spd)
+            val tipText = String.format(localized("KM %.1f • %d m • %d km/j", "%.1f km • %d m • %d km/h"), km, ele, spd)
             textPaint.color = Color.WHITE
             textPaint.textSize = 11.5f * densityScale
             textPaint.textAlign = Paint.Align.CENTER
@@ -791,7 +791,7 @@ class Trip3DTerrainView @JvmOverloads constructor(
         subTextPaint.textAlign = Paint.Align.RIGHT
         subTextPaint.textSize = 11f * ds
         subTextPaint.color = Color.parseColor("#94A3B8")
-        canvas.drawText("Amazfit Nav 3D", w - pad, baseY - 65f * ds, subTextPaint)
+        canvas.drawText(localized("Amazfit Nav 3D", "Amazfit 3D 导航"), w - pad, baseY - 65f * ds, subTextPaint)
 
         // 4 crisp metric columns
         val distStr = if (rec.distanceMeters >= 1000.0) {
@@ -801,13 +801,13 @@ class Trip3DTerrainView @JvmOverloads constructor(
         }
         val elevStr = "+${rec.climbMeters} M"
         val durStr = TripHistoryManager.formatCompactDuration(rec.durationSeconds)
-        val spdStr = "${rec.maxSpeedKmh} KM/J"
+        val spdStr = localized("${rec.maxSpeedKmh} KM/J", "${rec.maxSpeedKmh} km/h")
 
         val items = listOf(
-            Pair(distStr, "JARAK"),
-            Pair(elevStr, "ELEVASI"),
-            Pair(durStr, "DURASI"),
-            Pair(spdStr, "TOP SPEED")
+            Pair(distStr, localized("JARAK", "距离")),
+            Pair(elevStr, localized("ELEVASI", "海拔")),
+            Pair(durStr, localized("DURASI", "时长")),
+            Pair(spdStr, localized("TOP SPEED", "最高速度"))
         )
         val colW = (w - pad * 2f) / items.size
         for (i in items.indices) {

@@ -10,6 +10,27 @@ import {
   setWakeUpRelaunch
 } from '@zos/display'
 import { Vibrator, HeartRate } from '@zos/sensor'
+import { getText } from '@zos/i18n'
+
+const chinese = getText('nav_language') === 'zh-Hans'
+
+function tr(original, zh) {
+  return chinese ? zh : original
+}
+
+function vehicleName(value) {
+  if (!chinese) return value
+  switch (value) {
+    case 'Motor': return '摩托车'
+    case 'Mobil': return '驾车'
+    case 'Sepeda': return '骑行'
+    case 'Jalan': return '步行'
+    case 'Bus': return '公交'
+    case 'Hiking': return '徒步'
+    case 'Nav': return '导航'
+    default: return value
+  }
+}
 
 let SCREEN_W = 480
 let SCREEN_H = 480
@@ -40,9 +61,9 @@ function formatEta(seconds) {
   if (mins >= 60) {
     const h = Math.floor(mins / 60)
     const m = mins % 60
-    return h + 'j ' + m + 'm'
+    return h + tr('j ', '时') + m + tr('m', '分')
   }
-  return mins + ' mnt'
+  return mins + tr(' mnt', '分')
 }
 
 function gradeColorHex(gradeCode) {
@@ -362,7 +383,7 @@ Page(
         text_size: s(32),
         align_h: align.LEFT,
         align_v: align.CENTER_V,
-        text: 'Siap'
+        text: tr('Siap', '就绪')
       })
 
       this.state.widgets.street = createWidget(widget.TEXT, {
@@ -374,7 +395,7 @@ Page(
         text_size: s(18),
         align_h: align.LEFT,
         align_v: align.CENTER_V,
-        text: 'Buka app Android'
+        text: tr('Buka app Android', '请打开手机应用')
       })
 
       // Orange-gold turn progress bar tucked neatly inside bottom of top glass pill
@@ -529,7 +550,7 @@ Page(
         if (this.state.widgets.status) {
           this.state.widgets.status.setProperty(
             prop.TEXT,
-            this.state.northUpLocked ? 'Kunci Utara' : 'Kompas Aktif'
+            this.state.northUpLocked ? tr('Kunci Utara', '北向上') : tr('Kompas Aktif', '朝向向上')
           )
         }
         this.scheduleNextPoll(100)
@@ -553,7 +574,7 @@ Page(
           if (this.state.zoom < 18) {
             this.state.zoom++
             if (this.state.widgets.status) {
-              this.state.widgets.status.setProperty(prop.TEXT, 'Zoom ' + this.state.zoom + 'x')
+              this.state.widgets.status.setProperty(prop.TEXT, tr('Zoom ', '缩放 ') + this.state.zoom + 'x')
             }
             this.scheduleNextPoll(100)
           }
@@ -576,7 +597,7 @@ Page(
           if (this.state.zoom > 14) {
             this.state.zoom--
             if (this.state.widgets.status) {
-              this.state.widgets.status.setProperty(prop.TEXT, 'Zoom ' + this.state.zoom + 'x')
+              this.state.widgets.status.setProperty(prop.TEXT, tr('Zoom ', '缩放 ') + this.state.zoom + 'x')
             }
             this.scheduleNextPoll(100)
           }
@@ -659,7 +680,7 @@ Page(
         text_size: s(20),
         align_h: align.CENTER_H,
         align_v: align.CENTER_V,
-        text: '0 km/j'
+        text: tr('0 km/j', '0 km/h')
       })
 
       this.state.widgets.status = createWidget(widget.TEXT, {
@@ -671,7 +692,7 @@ Page(
         text_size: s(15),
         align_h: align.CENTER_H,
         align_v: align.CENTER_V,
-        text: 'Menghubungkan...'
+        text: tr('Menghubungkan...', '正在连接…')
       })
 
       // Tap bottom pill to toggle Elevation Graph vs Road Telemetry
@@ -705,7 +726,7 @@ Page(
         text_size: s(20),
         align_h: align.CENTER_H,
         align_v: align.CENTER_V,
-        text: 'Hemat Baterai\nKetuk / Tunggu Belokan'
+        text: tr('Hemat Baterai\nKetuk / Tunggu Belokan', '省电模式\n轻触或等待转弯')
       })
       this.state.widgets.sleepText.setProperty(prop.VISIBLE, false)
       this.state.widgets.sleepText.addEventListener(event.CLICK_UP, () => {
@@ -790,8 +811,8 @@ Page(
           if (res && res.ok && res.data) {
             this.updateUI(res.data)
           } else {
-            const msg = res && res.error ? res.error : 'Server HP mati'
-            this.state.widgets.status.setProperty(prop.TEXT, msg)
+            const msg = res && res.error ? res.error : tr('Server HP mati', '手机服务未启动')
+            this.state.widgets.status.setProperty(prop.TEXT, msg === 'EMPTY_PHONE_RESPONSE' ? tr('Respons HP kosong', '手机响应为空') : String(msg).replace('PHONE_ERROR: ', tr('HP: ', '手机：')))
           }
           const nextDelay = this.state.isScreenSleeping ? 2000 : 1000
           this.scheduleNextPoll(nextDelay)
@@ -803,10 +824,10 @@ Page(
               ? err.message
               : typeof err === 'string'
                 ? err
-                : 'BLE timeout'
+                : tr('BLE timeout', '蓝牙超时')
           this.state.widgets.status.setProperty(
             prop.TEXT,
-            'Err: ' + String(errStr).slice(0, 24)
+            tr('Err: ', '错误：') + String(errStr).slice(0, 24)
           )
           this.scheduleNextPoll(1500)
         })
@@ -836,10 +857,10 @@ Page(
           drawManeuverIcon(w.arrowCanvas, 'idle', false)
         }
         w.distTurn.setProperty(prop.COLOR, 0xffffff)
-        w.distTurn.setProperty(prop.TEXT, 'Siap')
+        w.distTurn.setProperty(prop.TEXT, tr('Siap', '就绪'))
         if (w.topDivider) w.topDivider.setProperty(prop.COLOR, 0x38506e)
         if (w.bottomDivider) w.bottomDivider.setProperty(prop.COLOR, 0x38506e)
-        w.street.setProperty(prop.TEXT, 'Pilih tujuan / GPX di HP')
+        w.street.setProperty(prop.TEXT, tr('Pilih tujuan / GPX di HP', '请在手机选择目的地或 GPX'))
         w.turnBarFill.setProperty(prop.W, s(8))
         w.hrPillBg.setProperty(prop.VISIBLE, false)
         w.hrPillBorder.setProperty(prop.VISIBLE, false)
@@ -857,8 +878,8 @@ Page(
         w.eta.setProperty(prop.TEXT, '--')
         w.totalDist.setProperty(prop.TEXT, '--')
         w.speed.setProperty(prop.COLOR, 0x00e5ff)
-        w.speed.setProperty(prop.TEXT, (nav.speedKmh || 0) + ' km/j')
-        w.status.setProperty(prop.TEXT, (nav.vehicle || 'Motor') + ' • Terhubung')
+        w.speed.setProperty(prop.TEXT, (nav.speedKmh || 0) + tr(' km/j', ' km/h'))
+        w.status.setProperty(prop.TEXT, vehicleName(nav.vehicle || 'Motor') + tr(' • Terhubung', ' • 已连接'))
         if (!this.state.hasRealMap) {
           this.drawMiniMap([])
         }
@@ -899,9 +920,9 @@ Page(
 
       const isHeadingBackBanner = isHeadingBack && nav.nextStreet === 'Heading back'
       if (isOffRoute) {
-        w.distTurn.setProperty(prop.TEXT, 'Keluar Jalur')
+        w.distTurn.setProperty(prop.TEXT, tr('Keluar Jalur', '偏离路线'))
         w.distTurn.setProperty(prop.COLOR, 0xff3b30)
-        w.street.setProperty(prop.TEXT, 'Kembali ' + (nav.offRouteDist || 0) + ' m')
+        w.street.setProperty(prop.TEXT, tr('Kembali ', '请返回 ') + (nav.offRouteDist || 0) + ' m')
         if (w.topDivider) w.topDivider.setProperty(prop.COLOR, 0xff3b30)
         if (now - this.state.lastOverspeedVibMs > 15000) {
           this.state.lastOverspeedVibMs = now
@@ -912,11 +933,11 @@ Page(
         if (w.topDivider && !nav.overspeed) w.topDivider.setProperty(prop.COLOR, 0x38506e)
         w.distTurn.setProperty(
           prop.TEXT,
-          isHeadingBackBanner ? 'Balik Start' : formatDistance(nav.distanceToTurn)
+          isHeadingBackBanner ? tr('Balik Start', '返航') : formatDistance(nav.distanceToTurn)
         )
         w.street.setProperty(
           prop.TEXT,
-          isHeadingBackBanner ? 'Kembali ke Start' : (nav.nextStreet || nav.streetName || 'Ikuti rute')
+          isHeadingBackBanner ? tr('Kembali ke Start', '返回起点') : (nav.nextStreet || nav.streetName || tr('Ikuti rute', '沿路线行进'))
         )
       }
 
@@ -926,7 +947,7 @@ Page(
 
       // Mid-Left Floating Glass Pill: HR/Pace (Trail/Bike) + Optional Next Waypoint Pill
       if (isTrail) {
-        const altMetric = isBike ? (Math.round(nav.speedKmh || 0) + ' km/j') : (nav.paceText || '--:--')
+        const altMetric = isBike ? (Math.round(nav.speedKmh || 0) + tr(' km/j', ' km/h')) : (nav.paceText || '--:--')
         const showHr = !this.state.showPaceInsteadOfHr && this.state.heartRate > 0
         const hrLabel = showHr ? ('♥ ' + this.state.heartRate) : altMetric
         w.hrPillBg.setProperty(prop.VISIBLE, true)
@@ -965,7 +986,7 @@ Page(
 
       const distStr = formatDistance(nav.totalDistance)
       const arrivalStr = nav.arrivalTime || formatEta(nav.etaSeconds)
-      const veh = nav.vehicle || 'Nav'
+      const veh = vehicleName(nav.vehicle || 'Nav')
       const bat = this.state.autoScreenOff ? ' • 🔋' : ''
 
       if (hasElevGraph) {
@@ -992,7 +1013,7 @@ Page(
         w.totalDist.setProperty(prop.COLOR, 0xffffff)
         w.totalDist.setProperty(prop.TEXT, arrivalStr)
         w.speed.setProperty(prop.COLOR, nav.overspeed ? 0xff3b30 : 0x00e5ff)
-        w.speed.setProperty(prop.TEXT, Math.round(nav.speedKmh || 0) + ' km/j')
+        w.speed.setProperty(prop.TEXT, Math.round(nav.speedKmh || 0) + tr(' km/j', ' km/h'))
         w.status.setProperty(prop.TEXT, veh + ' • ' + formatEta(nav.etaSeconds) + bat)
       }
 

@@ -119,7 +119,7 @@ object NavMapRenderer {
                     lastFetchError = ""
                     bytes
                 } else {
-                    lastFetchError = "Invalid image (${bytes.size}B)"
+                    lastFetchError = localized("Invalid image (${bytes.size}B)", "无效图片（${bytes.size} 字节）")
                     null
                 }
             } else {

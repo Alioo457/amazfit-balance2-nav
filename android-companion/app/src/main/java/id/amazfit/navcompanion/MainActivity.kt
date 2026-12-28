@@ -217,7 +217,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                 runOnUiThread {
                     Toast.makeText(
                         this,
-                        if (ok) "File .gpx berhasil disimpan!" else "Gagal menyimpan file .gpx",
+                        if (ok) localized("File .gpx berhasil disimpan!", "已保存 GPX 文件") else localized("Gagal menyimpan file .gpx", "无法保存 GPX 文件"),
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -398,7 +398,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
 
         userMarker = Marker(mapView).apply {
             position = currentLocation
-            title = "Posisi Anda"
+            title = localized("Posisi Anda", "我的位置")
             icon = createUserDotDrawable()
             setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
         }
@@ -415,7 +415,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                 if (p != null && !isNavigating) {
                     lvSuggestions.visibility = View.GONE
                     hideKeyboard()
-                    openRoutePreview(p, "Titik di Peta (%.4f, %.4f)".format(p.latitude, p.longitude))
+                    openRoutePreview(p, localized("Titik di Peta (%.4f, %.4f)", "地图选点 (%.4f, %.4f)").format(p.latitude, p.longitude))
                 }
                 return true
             }
@@ -597,7 +597,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             try {
                 gpxPickerLauncher.launch(arrayOf("application/gpx+xml", "application/xml", "text/xml", "*/*"))
             } catch (_: Exception) {
-                Toast.makeText(this, "Tidak dapat membuka pemilih file GPX", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, localized("Tidak dapat membuka pemilih file GPX", "无法打开 GPX 文件选择器"), Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -620,28 +620,28 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         btnExportGpx.setOnClickListener {
             val route = previewRoutes.getOrNull(selectedRouteIdx)
             if (route == null || route.geometry.size < 2) {
-                Toast.makeText(this, "Tunggu rute selesai dihitung", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, localized("Tunggu rute selesai dihitung", "请等待路线计算完成"), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            val title = previewLabel.ifBlank { "Rute Touring" }
+            val title = previewLabel.ifBlank { localized("Rute Touring", "出行路线") }
             pendingGpxExportXml = GpxAndElevationManager.exportRouteToGpx(route, title)
             val safeFile = title.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(32).ifBlank { "route" } + ".gpx"
             try {
                 gpxExportLauncher.launch(safeFile)
             } catch (_: Exception) {
-                Toast.makeText(this, "Tidak dapat membuka dialog simpan GPX", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, localized("Tidak dapat membuka dialog simpan GPX", "无法打开 GPX 保存窗口"), Toast.LENGTH_SHORT).show()
             }
         }
     }
 
     private fun promptGpxImportMode(uri: Uri) {
         val modes = arrayOf(
-            "⛰️ Hiking / Trail (3.5 km/j + Elevasi)",
-            "🏍️ Touring Motor (Bebas Tol + Speed Sign)",
-            "🚴 Bersepeda / Gowes (20 km/j + ClimbPro)"
+            localized("⛰️ Hiking / Trail (3.5 km/j + Elevasi)", "⛰️ 徒步越野（3.5 km/h，含海拔）"),
+            localized("🏍️ Touring Motor (Bebas Tol + Speed Sign)", "🏍️ 摩托车（避开收费路段，显示限速）"),
+            localized("🚴 Bersepeda / Gowes (20 km/j + ClimbPro)", "🚴 骑行（20 km/h，ClimbPro）")
         )
         AlertDialog.Builder(this)
-            .setTitle("Pilih Mode untuk File GPX")
+            .setTitle(localized("Pilih Mode untuk File GPX", "选择 GPX 出行方式"))
             .setItems(modes) { _, which ->
                 val targetMode = when (which) {
                     1 -> VehicleMode.MOTORCYCLE
@@ -650,13 +650,13 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                 }
                 importGpxUri(uri, targetMode)
             }
-            .setNegativeButton("Batal", null)
+            .setNegativeButton(localized("Batal", "取消"), null)
             .show()
     }
 
     private fun importGpxUri(uri: Uri, targetMode: VehicleMode) {
-        val displayName = resolveDisplayName(uri) ?: "Jalur GPX"
-        Toast.makeText(this, "Membaca GPX (${targetMode.shortLabel}): $displayName...", Toast.LENGTH_SHORT).show()
+        val displayName = resolveDisplayName(uri) ?: localized("Jalur GPX", "GPX 轨迹")
+        Toast.makeText(this, localized("Membaca GPX (${targetMode.shortLabel}): $displayName...", "正在读取 GPX（${targetMode.shortLabel}）$displayName…"), Toast.LENGTH_SHORT).show()
         thread {
             val parsed = try {
                 contentResolver.openInputStream(uri)?.use { input ->
@@ -671,7 +671,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
 
             runOnUiThread {
                 if (enriched == null || enriched.geometry.size < 2) {
-                    Toast.makeText(this, "File GPX tidak valid atau kosong", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, localized("File GPX tidak valid atau kosong", "GPX 文件无效或为空"), Toast.LENGTH_LONG).show()
                     return@runOnUiThread
                 }
                 viaPoints.clear()
@@ -695,8 +695,8 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                 renderPreviewRoutesOnMap()
                 updatePreviewSummaryUI()
                 fetchAndShowDestinationWeather(enriched.geometry.last())
-                val wpInfo = if (enriched.waypoints.isNotEmpty()) " • ${enriched.waypoints.size} waypoint" else ""
-                Toast.makeText(this, "GPX dimuat$wpInfo! Tekan ▶ Mulai", Toast.LENGTH_LONG).show()
+                val wpInfo = if (enriched.waypoints.isNotEmpty()) localized(" • ${enriched.waypoints.size} waypoint", " • ${enriched.waypoints.size} 个途经点") else ""
+                Toast.makeText(this, localized("GPX dimuat$wpInfo! Tekan ▶ Mulai", "已加载 GPX$wpInfo，请点击 ▶ 开始"), Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -705,7 +705,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         val categories = PoiCategory.values()
         val labels = categories.map { "${it.icon} ${it.label}" }.toTypedArray()
         AlertDialog.Builder(this)
-            .setTitle(if (addAsViaStop) "➕ Tambah Titik Singgah dari POI" else "⛽ Cari POI Terdekat (3.5 km)")
+            .setTitle(if (addAsViaStop) localized("➕ Tambah Titik Singgah dari POI", "➕ 从附近地点添加途经点") else localized("⛽ Cari POI Terdekat (3.5 km)", "⛽ 搜索附近地点（3.5 公里）"))
             .setItems(labels) { _, which ->
                 val cat = categories[which]
                 val searchCenter = if (addAsViaStop && previewDest != null) {
@@ -716,17 +716,17 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                 } else {
                     currentLocation
                 }
-                Toast.makeText(this, "Mencari ${cat.label} terdekat...", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, localized("Mencari ${cat.label} terdekat...", "正在搜索附近的${cat.label}…"), Toast.LENGTH_SHORT).show()
                 thread {
                     val pois = TouringServicesManager.searchNearbyPois(searchCenter, cat)
                     runOnUiThread {
                         if (pois.isEmpty()) {
-                            Toast.makeText(this, "${cat.label} tidak ditemukan di radius 3.5 km", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this, localized("${cat.label} tidak ditemukan di radius 3.5 km", "3.5 公里内未找到${cat.label}"), Toast.LENGTH_SHORT).show()
                             return@runOnUiThread
                         }
                         val poiLabels = pois.map { "${it.category.icon} ${it.name} (${formatDistance(it.distanceMeters)})" }.toTypedArray()
                         AlertDialog.Builder(this)
-                            .setTitle("${cat.icon} ${cat.label} Terdekat")
+                            .setTitle(localized("${cat.icon} ${cat.label} Terdekat", "${cat.icon} 附近的${cat.label}"))
                             .setItems(poiLabels) { _, idx ->
                                 val picked = pois[idx]
                                 if (addAsViaStop && previewDest != null) {
@@ -734,29 +734,29 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                                     viaLabels.add(picked.name)
                                     updateAddStopButtonUI()
                                     recalculatePreviewRoute()
-                                    Toast.makeText(this, "Ditambahkan singgah: ${picked.name}", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(this, localized("Ditambahkan singgah: ${picked.name}", "已添加途经点 ${picked.name}"), Toast.LENGTH_SHORT).show()
                                 } else {
                                     openRoutePreview(picked.location, picked.name)
                                 }
                             }
-                            .setNegativeButton("Tutup", null)
+                            .setNegativeButton(localized("Tutup", "关闭"), null)
                             .show()
                     }
                 }
             }
-            .setNegativeButton("Batal", null)
+            .setNegativeButton(localized("Batal", "取消"), null)
             .show()
     }
 
     private fun showMultiStopDialog() {
         val opts = mutableListOf(
-            "⛽ Tambah dari POI (SPBU / Masjid / Rest Area)",
-            "📍 Tambah dari Favorit / Rumah / Kantor"
+            localized("⛽ Tambah dari POI (SPBU / Masjid / Rest Area)", "⛽ 从附近地点添加（加油站、清真寺、休息区）"),
+            localized("📍 Tambah dari Favorit / Rumah / Kantor", "📍 从收藏、家或公司添加")
         )
         if (viaPoints.isNotEmpty()) {
-            opts.add("🗑️ Hapus Semua Titik Singgah (${viaPoints.size})")
+            opts.add(localized("🗑️ Hapus Semua Titik Singgah (${viaPoints.size})", "🗑️ 清空途经点（${viaPoints.size}）"))
         }
-        val title = if (viaLabels.isEmpty()) "➕ Multi-Stop Touring Planner" else "Singgah: ${viaLabels.joinToString(" → ")}"
+        val title = if (viaLabels.isEmpty()) localized("➕ Multi-Stop Touring Planner", "➕ 多途经点路线规划") else localized("Singgah: ", "途经点：") + "${viaLabels.joinToString(" → ")}"
         AlertDialog.Builder(this)
             .setTitle(title)
             .setItems(opts.toTypedArray()) { _, which ->
@@ -768,11 +768,11 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                         SavedPlacesManager.getWork(this)?.let { saved.add(it) }
                         saved.addAll(SavedPlacesManager.getFavorites(this))
                         if (saved.isEmpty()) {
-                            Toast.makeText(this, "Belum ada lokasi tersimpan", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this, localized("Belum ada lokasi tersimpan", "暂无保存的地点"), Toast.LENGTH_SHORT).show()
                         } else {
                             val names = saved.map { it.name }.toTypedArray()
                             AlertDialog.Builder(this)
-                                .setTitle("Pilih Lokasi Singgah")
+                                .setTitle(localized("Pilih Lokasi Singgah", "选择途经点"))
                                 .setItems(names) { _, idx ->
                                     val sp = saved[idx]
                                     viaPoints.add(sp.toGeoPoint())
@@ -780,7 +780,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                                     updateAddStopButtonUI()
                                     recalculatePreviewRoute()
                                 }
-                                .setNegativeButton("Batal", null)
+                                .setNegativeButton(localized("Batal", "取消"), null)
                                 .show()
                         }
                     }
@@ -792,13 +792,13 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                     }
                 }
             }
-            .setNegativeButton("Tutup", null)
+            .setNegativeButton(localized("Tutup", "关闭"), null)
             .show()
     }
 
     private fun updateAddStopButtonUI() {
         if (::btnAddStop.isInitialized) {
-            btnAddStop.text = "➕ Singgah (${viaPoints.size})"
+            btnAddStop.text = localized("➕ Singgah (${viaPoints.size})", "➕ 途经点 (${viaPoints.size})")
         }
     }
 
@@ -806,18 +806,18 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         if (!TripRecorder.isRecording) {
             autoRecordedThisNav = false
             TripRecorder.start()
-            btnRecordTrip.text = "⏹️ Stop"
+            btnRecordTrip.text = localized("⏹️ Stop", "⏹️ 停止")
             btnRecordTrip.setTextColor(Color.parseColor("#00FF88"))
-            Toast.makeText(this, "⏺️ Merekam jejak perjalanan (Laporan 3D & GPX aktif)!", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, localized("⏺️ Merekam jejak perjalanan (Laporan 3D & GPX aktif)!", "⏺️ 正在记录轨迹，可生成 3D 报告和 GPX"), Toast.LENGTH_SHORT).show()
         } else {
             val defaultTitle = activeDestLabel.ifBlank {
-                "Rekaman ${SimpleDateFormat("dd MMM HH:mm", Locale("id", "ID")).format(Date())}"
+                localized("Rekaman ", "行程 ") + "${SimpleDateFormat(localized("dd MMM HH:mm", "MM月dd日 HH:mm"), if (simplifiedChinese) Locale.CHINA else Locale("id", "ID")).format(Date())}"
             }
             val modeLbl = activeRoute?.mode?.shortLabel ?: selectedMode.shortLabel
             val record = TripRecorder.buildTripRecord(defaultTitle, modeLbl)
             val summary = TripRecorder.stop()
             autoRecordedThisNav = false
-            btnRecordTrip.text = "⏺️ Rekam"
+            btnRecordTrip.text = localized("⏺️ Rekam", "⏺️ 记录")
             btnRecordTrip.setTextColor(Color.parseColor("#FF5252"))
             if (record != null && summary.pointCount >= 2) {
                 TripHistoryManager.saveTrip(this, record)
@@ -825,7 +825,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             } else {
                 Toast.makeText(
                     this,
-                    "Rekaman terlalu singkat (${summary.pointCount} titik GPS). Bergerak minimal >15 m untuk Laporan 3D.",
+                    localized("Rekaman terlalu singkat (${summary.pointCount} titik GPS). Bergerak minimal >15 m untuk Laporan 3D.", "轨迹过短（${summary.pointCount} 个定位点），移动超过 15 米才能生成 3D 报告。"),
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -835,14 +835,14 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
     private fun showTripHistoryDialog() {
         val trips = TripHistoryManager.loadTrips(this)
         val items = mutableListOf<String>()
-        val dateFmt = SimpleDateFormat("dd MMM HH:mm", Locale("id", "ID"))
+        val dateFmt = SimpleDateFormat(localized("dd MMM HH:mm", "MM月dd日 HH:mm"), if (simplifiedChinese) Locale.CHINA else Locale("id", "ID"))
         for (t in trips) {
             items.add("🏔️ ${t.title}\n    ${t.modeLabel} • ${formatDistance(t.distanceMeters)} • +${t.climbMeters} m • ${dateFmt.format(Date(t.endTimeMs))}")
         }
-        items.add("✨ Preview Demo 3D (Touring Puncak Bromo 18.4 km)")
+        items.add(localized("✨ Preview Demo 3D (Touring Puncak Bromo 18.4 km)", "✨ 预览 3D 示例（布罗莫火山 18.4 公里）"))
 
         AlertDialog.Builder(this)
-            .setTitle("📊 Riwayat & Laporan 3D (${trips.size})")
+            .setTitle(localized("📊 Riwayat & Laporan 3D (${trips.size})", "📊 历史行程与 3D 报告（${trips.size}）"))
             .setItems(items.toTypedArray()) { _, which ->
                 if (which < trips.size) {
                     openTripReport(trips[which].id, isDemo = false)
@@ -850,7 +850,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                     openTripReport(null, isDemo = true)
                 }
             }
-            .setNegativeButton("Tutup", null)
+            .setNegativeButton(localized("Tutup", "关闭"), null)
             .show()
     }
 
@@ -865,7 +865,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
     private fun finalizeTripAndOpenReportIfEligible(minDistMeters: Double, minPoints: Int) {
         if (!TripRecorder.isRecording) return
         val summary = TripRecorder.getSummary()
-        val destTitle = activeDestLabel.ifBlank { "Perjalanan Amazfit Nav" }
+        val destTitle = activeDestLabel.ifBlank { localized("Perjalanan Amazfit Nav", "Amazfit 导航行程") }
         val modeLbl = activeRoute?.mode?.shortLabel ?: selectedMode.shortLabel
         val record = if (summary.pointCount >= minPoints && summary.distanceMeters >= minDistMeters) {
             TripRecorder.buildTripRecord(destTitle, modeLbl)
@@ -875,7 +875,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         TripRecorder.stop()
         autoRecordedThisNav = false
         runOnUiThread {
-            btnRecordTrip.text = "⏺️ Rekam"
+            btnRecordTrip.text = localized("⏺️ Rekam", "⏺️ 记录")
             btnRecordTrip.setTextColor(Color.parseColor("#FF5252"))
             if (record != null) {
                 TripHistoryManager.saveTrip(this, record)
@@ -910,17 +910,17 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         val home = SavedPlacesManager.getHome(this)
         val work = SavedPlacesManager.getWork(this)
         val favCount = SavedPlacesManager.getFavorites(this).size
-        btnQuickHome.text = if (home != null) "🏠 Rumah ✓" else "🏠 Rumah"
-        btnQuickWork.text = if (work != null) "🏢 Kantor ✓" else "🏢 Kantor"
-        btnQuickFavs.text = if (favCount > 0) "⭐ Favorit ($favCount)" else "⭐ Favorit"
+        btnQuickHome.text = if (home != null) localized("🏠 Rumah ✓", "🏠 家 ✓") else localized("🏠 Rumah", "🏠 家")
+        btnQuickWork.text = if (work != null) localized("🏢 Kantor ✓", "🏢 公司 ✓") else localized("🏢 Kantor", "🏢 公司")
+        btnQuickFavs.text = if (favCount > 0) localized("⭐ Favorit ($favCount)", "⭐ 收藏 ($favCount)") else localized("⭐ Favorit", "⭐ 收藏")
     }
 
     private fun promptSetHomeOrWork(isHome: Boolean) {
-        val title = if (isHome) "Rumah" else "Kantor"
+        val title = if (isHome) localized("Rumah", "家") else localized("Kantor", "公司")
         AlertDialog.Builder(this)
-            .setTitle("Lokasi $title Belum Disimpan")
-            .setMessage("Anda dapat menyimpan posisi GPS saat ini sebagai $title, atau cari alamat di kolom pencarian lalu tekan tombol ☆.")
-            .setPositiveButton("Simpan Posisi Saat Ini") { _, _ ->
+            .setTitle(localized("Lokasi $title Belum Disimpan", "尚未设置“$title”"))
+            .setMessage(localized("Anda dapat menyimpan posisi GPS saat ini sebagai $title, atau cari alamat di kolom pencarian lalu tekan tombol ☆.", "可将当前位置设为“$title”，也可搜索地址后点击 ☆。"))
+            .setPositiveButton(localized("Simpan Posisi Saat Ini", "保存当前位置")) { _, _ ->
                 val place = SavedPlace(
                     name = title,
                     subtitle = "%.5f, %.5f".format(currentLocation.latitude, currentLocation.longitude),
@@ -929,19 +929,19 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                 )
                 if (isHome) SavedPlacesManager.setHome(this, place) else SavedPlacesManager.setWork(this, place)
                 refreshQuickPlacesUI()
-                Toast.makeText(this, "Lokasi $title berhasil disimpan", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, localized("Lokasi $title berhasil disimpan", "已保存“$title”"), Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("Batal", null)
+            .setNegativeButton(localized("Batal", "取消"), null)
             .show()
     }
 
     private fun promptEditHomeOrWork(isHome: Boolean) {
-        val title = if (isHome) "Rumah" else "Kantor"
+        val title = if (isHome) localized("Rumah", "家") else localized("Kantor", "公司")
         val current = if (isHome) SavedPlacesManager.getHome(this) else SavedPlacesManager.getWork(this)
-        val options = mutableListOf("Simpan Posisi GPS Saat Ini sebagai $title")
-        if (current != null) options.add("Hapus Lokasi $title")
+        val options = mutableListOf(localized("Simpan Posisi GPS Saat Ini sebagai $title", "将当前位置设为“$title”"))
+        if (current != null) options.add(localized("Hapus Lokasi $title", "删除“$title”"))
         AlertDialog.Builder(this)
-            .setTitle("Kelola Lokasi $title")
+            .setTitle(localized("Kelola Lokasi $title", "管理“$title”"))
             .setItems(options.toTypedArray()) { _, which ->
                 if (which == 0) {
                     val place = SavedPlace(
@@ -952,11 +952,11 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                     )
                     if (isHome) SavedPlacesManager.setHome(this, place) else SavedPlacesManager.setWork(this, place)
                     refreshQuickPlacesUI()
-                    Toast.makeText(this, "Lokasi $title diperbarui", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, localized("Lokasi $title diperbarui", "已更新“$title”"), Toast.LENGTH_SHORT).show()
                 } else {
                     if (isHome) SavedPlacesManager.setHome(this, null) else SavedPlacesManager.setWork(this, null)
                     refreshQuickPlacesUI()
-                    Toast.makeText(this, "Lokasi $title dihapus", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, localized("Lokasi $title dihapus", "已删除“$title”"), Toast.LENGTH_SHORT).show()
                 }
             }
             .show()
@@ -966,47 +966,47 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         val favs = SavedPlacesManager.getFavorites(this)
         if (favs.isEmpty()) {
             AlertDialog.Builder(this)
-                .setTitle("⭐ Tempat Favorit")
-                .setMessage("Belum ada tempat favorit tersimpan.\n\nCari lokasi lalu tekan ikon ☆ di panel rute, atau simpan posisi Anda saat ini.")
-                .setPositiveButton("+ Simpan Posisi Ini") { _, _ -> showSaveCurrentAsFavoriteDialog() }
-                .setNegativeButton("Tutup", null)
+                .setTitle(localized("⭐ Tempat Favorit", "⭐ 收藏地点"))
+                .setMessage(localized("Belum ada tempat favorit tersimpan.\n\nCari lokasi lalu tekan ikon ☆ di panel rute, atau simpan posisi Anda saat ini.", "暂无收藏地点。\n\n搜索地点后点击路线面板中的 ☆，或保存当前位置。"))
+                .setPositiveButton(localized("+ Simpan Posisi Ini", "+ 保存当前位置")) { _, _ -> showSaveCurrentAsFavoriteDialog() }
+                .setNegativeButton(localized("Tutup", "关闭"), null)
                 .show()
             return
         }
         val names = favs.map { "⭐ ${it.name}" }.toTypedArray()
         AlertDialog.Builder(this)
-            .setTitle("⭐ Tempat Favorit (${favs.size})")
+            .setTitle(localized("⭐ Tempat Favorit (${favs.size})", "⭐ 收藏地点（${favs.size}）"))
             .setItems(names) { _, idx ->
                 val chosen = favs[idx]
                 openRoutePreview(chosen.toGeoPoint(), chosen.name)
             }
-            .setPositiveButton("+ Posisi Ini") { _, _ -> showSaveCurrentAsFavoriteDialog() }
-            .setNeutralButton("Hapus...") { _, _ ->
+            .setPositiveButton(localized("+ Posisi Ini", "+ 当前位置")) { _, _ -> showSaveCurrentAsFavoriteDialog() }
+            .setNeutralButton(localized("Hapus...", "删除…")) { _, _ ->
                 AlertDialog.Builder(this)
-                    .setTitle("Pilih Favorit untuk Dihapus")
+                    .setTitle(localized("Pilih Favorit untuk Dihapus", "选择要删除的收藏"))
                     .setItems(names) { _, idx ->
                         SavedPlacesManager.removeFavorite(this, favs[idx].name)
                         refreshQuickPlacesUI()
                         updateSaveStarUI()
-                        Toast.makeText(this, "${favs[idx].name} dihapus", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, localized("${favs[idx].name} dihapus", "已删除 ${favs[idx].name}"), Toast.LENGTH_SHORT).show()
                     }
-                    .setNegativeButton("Batal", null)
+                    .setNegativeButton(localized("Batal", "取消"), null)
                     .show()
             }
-            .setNegativeButton("Tutup", null)
+            .setNegativeButton(localized("Tutup", "关闭"), null)
             .show()
     }
 
     private fun showSaveCurrentAsFavoriteDialog() {
         val input = EditText(this).apply {
-            hint = "Nama tempat (mis. Bengkel, Mall...)"
+            hint = localized("Nama tempat (mis. Bengkel, Mall...)", "地点名称（如修车店、商场）")
             setSingleLine(true)
         }
         AlertDialog.Builder(this)
-            .setTitle("Simpan Posisi Saat Ini")
+            .setTitle(localized("Simpan Posisi Saat Ini", "保存当前位置"))
             .setView(input)
-            .setPositiveButton("Simpan") { _, _ ->
-                val name = input.text.toString().trim().ifEmpty { "Favorit" }
+            .setPositiveButton(localized("Simpan", "保存")) { _, _ ->
+                val name = input.text.toString().trim().ifEmpty { localized("Favorit", "收藏") }
                 SavedPlacesManager.addFavorite(
                     this,
                     SavedPlace(
@@ -1017,23 +1017,23 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                     )
                 )
                 refreshQuickPlacesUI()
-                Toast.makeText(this, "$name disimpan ke Favorit", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, localized("$name disimpan ke Favorit", "已收藏 $name"), Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("Batal", null)
+            .setNegativeButton(localized("Batal", "取消"), null)
             .show()
     }
 
     private fun showSavePreviewPlaceDialog() {
         val dest = previewDest ?: return
-        val label = previewLabel.ifBlank { "Lokasi Pilihan" }
+        val label = previewLabel.ifBlank { localized("Lokasi Pilihan", "所选地点") }
         val alreadyFav = SavedPlacesManager.isFavorite(this, label)
         val options = arrayOf(
-            if (alreadyFav) "🗑️ Hapus dari ⭐ Favorit" else "⭐ Simpan ke Favorit",
-            "🏠 Jadikan Alamat Rumah",
-            "🏢 Jadikan Alamat Kantor"
+            if (alreadyFav) localized("🗑️ Hapus dari ⭐ Favorit", "🗑️ 取消收藏") else localized("⭐ Simpan ke Favorit", "⭐ 添加到收藏"),
+            localized("🏠 Jadikan Alamat Rumah", "🏠 设为家"),
+            localized("🏢 Jadikan Alamat Kantor", "🏢 设为公司")
         )
         AlertDialog.Builder(this)
-            .setTitle("Simpan \"$label\"")
+            .setTitle(localized("Simpan \"$label\"", "保存“$label”"))
             .setItems(options) { _, which ->
                 val place = SavedPlace(
                     name = label,
@@ -1045,19 +1045,19 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                     0 -> {
                         if (alreadyFav) {
                             SavedPlacesManager.removeFavorite(this, label)
-                            Toast.makeText(this, "Dihapus dari Favorit", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this, localized("Dihapus dari Favorit", "已取消收藏"), Toast.LENGTH_SHORT).show()
                         } else {
                             SavedPlacesManager.addFavorite(this, place)
-                            Toast.makeText(this, "Disimpan ke Favorit ⭐", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this, localized("Disimpan ke Favorit ⭐", "已收藏 ⭐"), Toast.LENGTH_SHORT).show()
                         }
                     }
                     1 -> {
                         SavedPlacesManager.setHome(this, place)
-                        Toast.makeText(this, "Alamat Rumah disimpan 🏠", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, localized("Alamat Rumah disimpan 🏠", "已保存家庭地址 🏠"), Toast.LENGTH_SHORT).show()
                     }
                     2 -> {
                         SavedPlacesManager.setWork(this, place)
-                        Toast.makeText(this, "Alamat Kantor disimpan 🏢", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, localized("Alamat Kantor disimpan 🏢", "已保存公司地址 🏢"), Toast.LENGTH_SHORT).show()
                     }
                 }
                 refreshQuickPlacesUI()
@@ -1082,7 +1082,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             applyMapTheme()
             Toast.makeText(
                 this,
-                if (darkMapMode) "Mode Peta Gelap AMOLED (HP & Jam)" else "Mode Peta Terang (HP & Jam)",
+                if (darkMapMode) localized("Mode Peta Gelap AMOLED (HP & Jam)", "已切换到 AMOLED 深色地图（手机和手表）") else localized("Mode Peta Terang (HP & Jam)", "已切换到浅色地图（手机和手表）"),
                 Toast.LENGTH_SHORT
             ).show()
             pushPayload(active = isNavigating, forceMapRender = true)
@@ -1103,7 +1103,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             applyPhone3DPerspective(is3DPerspectiveEnabled, animate = true)
             Toast.makeText(
                 this,
-                if (is3DPerspectiveEnabled) "🧊 Mode Peta 3D Miring aktif (HP & Jam)" else "🗺️ Mode Peta 2D Datar aktif (HP & Jam)",
+                if (is3DPerspectiveEnabled) localized("🧊 Mode Peta 3D Miring aktif (HP & Jam)", "🧊 已开启 3D 倾斜地图（手机和手表）") else localized("🗺️ Mode Peta 2D Datar aktif (HP & Jam)", "🗺️ 已开启 2D 平面地图（手机和手表）"),
                 Toast.LENGTH_SHORT
             ).show()
             pushPayload(active = isNavigating, forceMapRender = true)
@@ -1114,7 +1114,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             mapView.controller.animateTo(currentLocation)
             mapView.controller.setZoom(17.0)
             if (!hasLocationFix) {
-                Toast.makeText(this, "Menunggu sinyal GPS/Jaringan...", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, localized("Menunggu sinyal GPS/Jaringan...", "等待 GPS 或网络信号…"), Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -1129,7 +1129,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         btnVoiceToggle.setOnClickListener {
             voiceEnabled = !voiceEnabled
             btnVoiceToggle.text = if (voiceEnabled) "🔊" else "🔇"
-            Toast.makeText(this, if (voiceEnabled) "Suara navigasi aktif" else "Suara dibisukan", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, if (voiceEnabled) localized("Suara navigasi aktif", "已开启语音导航") else localized("Suara dibisukan", "已静音"), Toast.LENGTH_SHORT).show()
         }
 
         btnSavePlace.setOnClickListener {
@@ -1139,10 +1139,10 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         btnDownloadRouteOffline.setOnClickListener {
             val route = previewRoutes.getOrNull(selectedRouteIdx)
             if (route == null || route.geometry.isEmpty()) {
-                Toast.makeText(this, "Tunggu rute selesai dihitung", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, localized("Tunggu rute selesai dihitung", "请等待路线计算完成"), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            startOfflineDownloadDialog("Unduh Peta Sepanjang Rute") { onProgress ->
+            startOfflineDownloadDialog(localized("Unduh Peta Sepanjang Rute", "下载沿途地图")) { onProgress ->
                 NavMapRenderer.downloadOfflineRoute(route.geometry, onProgress = onProgress)
             }
         }
@@ -1161,9 +1161,9 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                 "${idx + 1}. ${s.instruction} (${formatDistance(s.distanceMeters)})"
             }.toTypedArray()
             AlertDialog.Builder(this)
-                .setTitle("Daftar Belokan (${route.mode.label})")
+                .setTitle(localized("Daftar Belokan (${route.mode.label})", "转向列表（${route.mode.label}）"))
                 .setItems(items, null)
-                .setPositiveButton("Tutup", null)
+                .setPositiveButton(localized("Tutup", "关闭"), null)
                 .show()
         }
 
@@ -1177,9 +1177,9 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
     }
 
     private fun speedLimitLabel(setting: Int): String = when {
-        setting < 0 -> "Otomatis (Data Jalan)"
-        setting == 0 -> "Nonaktif"
-        else -> "$setting km/j"
+        setting < 0 -> localized("Otomatis (Data Jalan)", "自动（道路数据）")
+        setting == 0 -> localized("Nonaktif", "已关闭")
+        else -> localized("$setting km/j", "$setting km/h")
     }
 
     private fun showSettingsDialog() {
@@ -1190,12 +1190,12 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
 
         // 0. Smart Battery Saver: Auto Screen Off & Wake-on-Turn
         val tvBatteryTitle = TextView(this).apply {
-            text = "🔋 Auto Screen Off (Hemat Baterai Jam)"
+            text = localized("🔋 Auto Screen Off (Hemat Baterai Jam)", "🔋 自动息屏（手表省电）")
             textSize = 15f
             setTypeface(null, android.graphics.Typeface.BOLD)
         }
         val swAutoScreenOff = Switch(this).apply {
-            text = "Matikan layar otomatis & nyala saat mau belok"
+            text = localized("Matikan layar otomatis & nyala saat mau belok", "自动息屏，临近转弯时亮屏")
             isChecked = SavedPlacesManager.isAutoScreenOffEnabled(this@MainActivity)
             setPadding(0, dp(4), 0, dp(2))
             setOnCheckedChangeListener { _, checked ->
@@ -1203,13 +1203,13 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                 pushPayload(active = isNavigating, forceMapRender = false)
                 Toast.makeText(
                     this@MainActivity,
-                    if (checked) "Auto Screen Off aktif: layar bangun saat mau belok" else "Layar jam selalu menyala (Always-On)",
+                    if (checked) localized("Auto Screen Off aktif: layar bangun saat mau belok", "已开启自动息屏，临近转弯时亮屏") else localized("Layar jam selalu menyala (Always-On)", "手表屏幕常亮"),
                     Toast.LENGTH_SHORT
                 ).show()
             }
         }
         val tvBatteryHint = TextView(this).apply {
-            text = "Saat jalan lurus, layar jam otomatis redup/mati untuk hemat baterai. Saat mendekati belokan (≤120 m), waypoint, atau balik arah, layar otomatis menyala + bergetar."
+            text = localized("Saat jalan lurus, layar jam otomatis redup/mati untuk hemat baterai. Saat mendekati belokan (≤120 m), waypoint, atau balik arah, layar otomatis menyala + bergetar.", "直行时手表会调暗或关闭屏幕。距离转弯不超过 120 米、接近途经点或掉头时，手表会自动亮屏并振动。")
             textSize = 12f
             alpha = 0.78f
             setPadding(0, 0, 0, dp(12))
@@ -1220,70 +1220,70 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
 
         // 1. Speed limit row
         val tvSpeedTitle = TextView(this).apply {
-            text = "🚨 Peringatan Batas Kecepatan"
+            text = localized("🚨 Peringatan Batas Kecepatan", "🚨 超速提醒")
             textSize = 15f
             setTypeface(null, android.graphics.Typeface.BOLD)
         }
         val btnSpeedMode = Button(this).apply {
-            text = "Batas: ${speedLimitLabel(SavedPlacesManager.getSpeedLimitSetting(this@MainActivity))}"
+            text = localized("Batas: ${speedLimitLabel(SavedPlacesManager.getSpeedLimitSetting(this@MainActivity))}", "限速 ${speedLimitLabel(SavedPlacesManager.getSpeedLimitSetting(this@MainActivity))}")
         }
         btnSpeedMode.setOnClickListener {
             val values = intArrayOf(-1, 40, 50, 60, 80, 100, 0)
             val labels = values.map { speedLimitLabel(it) }.toTypedArray()
             val currentIdx = values.indexOf(SavedPlacesManager.getSpeedLimitSetting(this)).coerceAtLeast(0)
             AlertDialog.Builder(this)
-                .setTitle("Pilih Batas Kecepatan")
+                .setTitle(localized("Pilih Batas Kecepatan", "选择限速"))
                 .setSingleChoiceItems(labels, currentIdx) { dlg, which ->
                     SavedPlacesManager.setSpeedLimitSetting(this, values[which])
-                    btnSpeedMode.text = "Batas: ${speedLimitLabel(values[which])}"
+                    btnSpeedMode.text = localized("Batas: ${speedLimitLabel(values[which])}", "限速 ${speedLimitLabel(values[which])}")
                     pushPayload(active = isNavigating, forceMapRender = false)
                     dlg.dismiss()
                 }
-                .setNegativeButton("Batal", null)
+                .setNegativeButton(localized("Batal", "取消"), null)
                 .show()
         }
 
         // 2. Huawei Watch (Fit 5 / Fit 3-4 / GT 3-6 / Watch 3-6) Wear Engine section
         val tvHuaweiTitle = TextView(this).apply {
-            text = "⌚ Huawei Watch (Fit 5 / GT / Watch — Wear Engine)"
+            text = localized("⌚ Huawei Watch (Fit 5 / GT / Watch — Wear Engine)", "⌚ 华为手表（Fit 5 / GT / Watch）")
             textSize = 15f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setPadding(0, dp(14), 0, dp(2))
         }
         val tvHuaweiStatus = TextView(this).apply {
-            text = "Status: ${HuaweiWearBridge.getLastStatus()}"
+            text = localized("Status: ${HuaweiWearBridge.getLastStatus()}", "状态：${HuaweiWearBridge.getLastStatus()}")
             textSize = 12f
             alpha = 0.85f
             setPadding(0, 0, 0, dp(4))
         }
         val swHuawei = Switch(this).apply {
-            text = "Aktifkan Peta Full-Screen Huawei Watch"
+            text = localized("Aktifkan Peta Full-Screen Huawei Watch", "开启华为手表全屏地图")
             isChecked = SavedPlacesManager.isHuaweiEnabled(this@MainActivity)
             setPadding(0, dp(4), 0, dp(4))
             setOnCheckedChangeListener { _, checked ->
                 SavedPlacesManager.setHuaweiEnabled(this@MainActivity, checked)
                 if (checked) {
-                    tvHuaweiStatus.text = "Status: Menghubungkan ke Huawei Health..."
+                    tvHuaweiStatus.text = localized("Status: Menghubungkan ke Huawei Health...", "状态：正在连接华为运动健康…")
                     HuaweiWearBridge.connectAndAuthorize(this@MainActivity) { _, msg ->
                         runOnUiThread {
-                            tvHuaweiStatus.text = "Status: $msg"
+                            tvHuaweiStatus.text = localized("Status: $msg", "状态：$msg")
                             refreshStatusLabels()
                         }
                     }
                 } else {
                     HuaweiWearBridge.release()
-                    tvHuaweiStatus.text = "Status: Nonaktif"
+                    tvHuaweiStatus.text = localized("Status: Nonaktif", "状态：已关闭")
                     refreshStatusLabels()
                 }
             }
         }
         val btnHuaweiConfig = Button(this).apply {
-            text = "🔧 Atur Package / Fingerprint & Hubungkan Huawei"
+            text = localized("🔧 Atur Package / Fingerprint & Hubungkan Huawei", "🔧 设置包名和指纹并连接华为手表")
         }
 
         // 3. Universal / Legacy Watch turn notifications toggle
         val swGtr1 = Switch(this).apply {
-            text = "🔔 Notifikasi Universal (Redmi Watch / Mi Band / GTR 1)"
+            text = localized("🔔 Notifikasi Universal (Redmi Watch / Mi Band / GTR 1)", "🔔 通用通知（Redmi Watch / 小米手环 / GTR 1）")
             isChecked = SavedPlacesManager.isGtr1NotifEnabled(this@MainActivity)
             setPadding(0, dp(14), 0, dp(4))
             setOnCheckedChangeListener { _, checked ->
@@ -1291,14 +1291,14 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                 if (checked) {
                     Toast.makeText(
                         this@MainActivity,
-                        "Aktif! Izinkan 'Amazfit Nav' di Mi Fitness / Zepp / Huawei Health → Notifikasi Aplikasi",
+                        localized("Aktif! Izinkan 'Amazfit Nav' di Mi Fitness / Zepp / Huawei Health → Notifikasi Aplikasi", "已开启，请在小米运动健康、Zepp 或华为运动健康的应用通知中允许 Amazfit 导航。"),
                         Toast.LENGTH_LONG
                     ).show()
                 }
             }
         }
         val tvGtr1Hint = TextView(this).apply {
-            text = "Mengirim kartu notifikasi belokan + ETA + sisa jarak + elevasi & waypoint ke Redmi Watch 3 Active, Mi Band, Amazfit GTR 1/2, Garmin, dll."
+            text = localized("Mengirim kartu notifikasi belokan + ETA + sisa jarak + elevasi & waypoint ke Redmi Watch 3 Active, Mi Band, Amazfit GTR 1/2, Garmin, dll.", "向 Redmi Watch 3 Active、小米手环、Amazfit GTR 1/2、佳明等设备发送转向、预计到达时间、剩余距离、海拔和途经点通知。")
             textSize = 12f
             alpha = 0.78f
             setPadding(0, 0, 0, dp(14))
@@ -1307,20 +1307,20 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         // 4. Offline Maps cache section
         val (tileCount, sizeMb) = NavMapRenderer.getOfflineCacheStats()
         val tvOfflineTitle = TextView(this).apply {
-            text = "📥 Peta Offline (HP, Amazfit & Huawei)"
+            text = localized("📥 Peta Offline (HP, Amazfit & Huawei)", "📥 离线地图（手机、Amazfit 和华为手表）")
             textSize = 15f
             setTypeface(null, android.graphics.Typeface.BOLD)
         }
         val tvOfflineStats = TextView(this).apply {
-            text = String.format(Locale.US, "Tersimpan: %d tile (%.1f MB) — berbagi cache HP & Jam", tileCount, sizeMb)
+            text = String.format(Locale.US, localized("Tersimpan: %d tile (%.1f MB) — berbagi cache HP & Jam", "已缓存 %d 张地图瓦片（%.1f MB），手机与手表共享"), tileCount, sizeMb)
             textSize = 12f
             setPadding(0, dp(4), 0, dp(8))
         }
         val btnDownloadArea = Button(this).apply {
-            text = "📥 Unduh Area Sekitar (Radius 3.5 km)"
+            text = localized("📥 Unduh Area Sekitar (Radius 3.5 km)", "📥 下载周边地图（半径 3.5 公里）")
         }
         val btnClearCache = Button(this).apply {
-            text = "🗑️ Hapus Cache Peta Offline"
+            text = localized("🗑️ Hapus Cache Peta Offline", "🗑️ 清除离线地图缓存")
         }
 
         container.addView(tvSpeedTitle)
@@ -1338,14 +1338,14 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
 
         val scroll = ScrollView(this).apply { addView(container) }
         val dialog = AlertDialog.Builder(this)
-            .setTitle("⚙️ Pengaturan & Peta Offline (v3.0)")
+            .setTitle(localized("⚙️ Pengaturan & Peta Offline (v3.0)", "⚙️ 设置与离线地图"))
             .setView(scroll)
-            .setPositiveButton("Tutup", null)
+            .setPositiveButton(localized("Tutup", "关闭"), null)
             .create()
 
         btnHuaweiConfig.setOnClickListener {
             showHuaweiConfigDialog {
-                tvHuaweiStatus.text = "Status: ${HuaweiWearBridge.getLastStatus()}"
+                tvHuaweiStatus.text = localized("Status: ${HuaweiWearBridge.getLastStatus()}", "状态：${HuaweiWearBridge.getLastStatus()}")
                 swHuawei.isChecked = SavedPlacesManager.isHuaweiEnabled(this)
                 refreshStatusLabels()
             }
@@ -1354,7 +1354,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         btnDownloadArea.setOnClickListener {
             dialog.dismiss()
             val center = GeoPoint(mapView.mapCenter.latitude, mapView.mapCenter.longitude)
-            startOfflineDownloadDialog("Mengunduh Area Sekitar (3.5 km)") { onProgress ->
+            startOfflineDownloadDialog(localized("Mengunduh Area Sekitar (3.5 km)", "正在下载周边地图（3.5 公里）")) { onProgress ->
                 NavMapRenderer.downloadOfflineArea(center, radiusKm = 3.5, onProgress = onProgress)
             }
         }
@@ -1362,8 +1362,8 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         btnClearCache.setOnClickListener {
             NavMapRenderer.clearOfflineCache()
             mapView.tileProvider.clearTileCache()
-            tvOfflineStats.text = "Tersimpan: 0 tile (0.0 MB) — cache dibersihkan"
-            Toast.makeText(this, "Cache peta offline dihapus", Toast.LENGTH_SHORT).show()
+            tvOfflineStats.text = localized("Tersimpan: 0 tile (0.0 MB) — cache dibersihkan", "已清空缓存（0 MB）")
+            Toast.makeText(this, localized("Cache peta offline dihapus", "已清除离线地图缓存"), Toast.LENGTH_SHORT).show()
         }
 
         dialog.show()
@@ -1374,22 +1374,22 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(14), dp(20), dp(8))
         }
-        val tvPkg = TextView(this).apply { text = "Bundle / Package Name App Jam Huawei:" }
+        val tvPkg = TextView(this).apply { text = localized("Bundle / Package Name App Jam Huawei:", "华为手表应用包名") }
         val etPkg = EditText(this).apply {
             setText(SavedPlacesManager.getHuaweiWatchPkg(this@MainActivity))
             hint = "id.amazfit.navcompanion"
             setSingleLine(true)
         }
         val tvFp = TextView(this).apply {
-            text = "Fingerprint (Lite Wearable) atau App ID (HarmonyOS 5+):"
+            text = localized("Fingerprint (Lite Wearable) atau App ID (HarmonyOS 5+):", "证书指纹（轻量穿戴）或应用 ID（HarmonyOS 5+）")
             setPadding(0, dp(10), 0, 0)
         }
         val etFp = EditText(this).apply {
             setText(SavedPlacesManager.getHuaweiWatchFingerprint(this@MainActivity))
-            hint = "Tempel fingerprint / App ID dari AppGallery Connect"
+            hint = localized("Tempel fingerprint / App ID dari AppGallery Connect", "粘贴 AppGallery Connect 中的指纹或应用 ID")
         }
         val tvNote = TextView(this).apply {
-            text = "Pastikan Huawei Health terhubung ke jam (Fit 5 / GT / Watch) dan aplikasi jam sudah terpasang dari DevEco Studio."
+            text = localized("Pastikan Huawei Health terhubung ke jam (Fit 5 / GT / Watch) dan aplikasi jam sudah terpasang dari DevEco Studio.", "请确认华为运动健康已连接手表，并已通过 DevEco Studio 安装手表应用。")
             textSize = 12f
             alpha = 0.78f
             setPadding(0, dp(8), 0, 0)
@@ -1401,9 +1401,9 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         box.addView(tvNote)
 
         AlertDialog.Builder(this)
-            .setTitle("⌚ Konfigurasi Huawei Watch")
+            .setTitle(localized("⌚ Konfigurasi Huawei Watch", "⌚ 华为手表设置"))
             .setView(box)
-            .setPositiveButton("Simpan & Hubungkan") { _, _ ->
+            .setPositiveButton(localized("Simpan & Hubungkan", "保存并连接")) { _, _ ->
                 SavedPlacesManager.setHuaweiWatchPkg(this, etPkg.text.toString())
                 SavedPlacesManager.setHuaweiWatchFingerprint(this, etFp.text.toString())
                 SavedPlacesManager.setHuaweiEnabled(this, true)
@@ -1414,7 +1414,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                     }
                 }
             }
-            .setNegativeButton("Batal", null)
+            .setNegativeButton(localized("Batal", "取消"), null)
             .show()
     }
 
@@ -1427,7 +1427,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             setPadding(dp(20), dp(16), dp(20), dp(8))
         }
         val tvProg = TextView(this).apply {
-            text = "Menyiapkan daftar peta offline..."
+            text = localized("Menyiapkan daftar peta offline...", "正在准备离线地图列表…")
             textSize = 14f
         }
         val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -1443,7 +1443,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             .setTitle(title)
             .setView(box)
             .setCancelable(false)
-            .setNegativeButton("Batal") { _, _ ->
+            .setNegativeButton(localized("Batal", "取消")) { _, _ ->
                 NavMapRenderer.cancelOfflineDownload()
             }
             .create()
@@ -1455,7 +1455,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                     if (!isFinishing && dlg.isShowing) {
                         val pct = if (tot > 0) (done * 100 / tot) else 0
                         bar.progress = pct
-                        tvProg.text = "Mengunduh $done / $tot tile ($pct%)..."
+                        tvProg.text = localized("Mengunduh $done / $tot tile ($pct%)...", "正在下载地图 $done / $tot（$pct%）…")
                     }
                 }
             }
@@ -1464,7 +1464,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                 mapView.invalidate()
                 Toast.makeText(
                     this,
-                    "Peta offline siap: $ok / $total tile tersimpan (HP & Jam)",
+                    localized("Peta offline siap: $ok / $total tile tersimpan (HP & Jam)", "离线地图已就绪，已保存 $ok / $total 张瓦片（手机和手表）"),
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -1490,7 +1490,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         hideKeyboard()
         val q = etSearch.text.toString().trim()
         if (q.isEmpty()) {
-            Toast.makeText(this, "Ketik tujuan terlebih dahulu", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, localized("Ketik tujuan terlebih dahulu", "请先输入目的地"), Toast.LENGTH_SHORT).show()
             return
         }
         if (suggestions.isNotEmpty()) {
@@ -1500,13 +1500,13 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             openRoutePreview(first.location, first.name)
             return
         }
-        Toast.makeText(this, "Mencari \"$q\"...", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, localized("Mencari \"$q\"...", "正在搜索“$q”…"), Toast.LENGTH_SHORT).show()
         thread {
             val bias = if (hasLocationFix) currentLocation else null
             val list = OsmRouter.searchSuggestions(q, bias, limit = 5)
             runOnUiThread {
                 if (list.isEmpty()) {
-                    Toast.makeText(this, "Lokasi \"$q\" tidak ditemukan", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, localized("Lokasi \"$q\" tidak ditemukan", "未找到“$q”"), Toast.LENGTH_SHORT).show()
                 } else {
                     lvSuggestions.visibility = View.GONE
                     val first = list[0]
@@ -1525,8 +1525,8 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         previewLabel = label
         tvPreviewTitle.text = label
         updateSaveStarUI()
-        tvPreviewSummary.text = "Menghitung rute (${selectedMode.label})..."
-        tvPreviewNote.text = if (selectedMode == VehicleMode.MOTORCYCLE) "Menghindari jalan tol otomatis" else "Mencari rute terbaik..."
+        tvPreviewSummary.text = localized("Menghitung rute (${selectedMode.label})...", "正在规划路线（${selectedMode.label}）…")
+        tvPreviewNote.text = if (selectedMode == VehicleMode.MOTORCYCLE) localized("Menghindari jalan tol otomatis", "自动避开收费路段") else localized("Mencari rute terbaik...", "正在寻找最佳路线…")
         altRoutesContainer.removeAllViews()
         idleBottomBar.visibility = View.GONE
         routePreviewSheet.visibility = View.VISIBLE
@@ -1540,7 +1540,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         val noTolls = avoidTolls || mode == VehicleMode.MOTORCYCLE
         val stopsCopy = viaPoints.toList()
         val stopNamesCopy = viaLabels.toList()
-        tvPreviewSummary.text = "Menghitung rute ${mode.label}..."
+        tvPreviewSummary.text = localized("Menghitung rute ${mode.label}...", "正在规划${mode.label}路线…")
         thread {
             val rawRoutes = OsmRouter.fetchRoutes(currentLocation, dest, mode, noTolls, stopsCopy)
             // Enrich primary route with real terrain elevation profile + multi-stop waypoints
@@ -1550,7 +1550,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                     val stopWps = stopsCopy.mapIndexed { idx, pt ->
                         val (si, _) = OsmRouter.findClosestPoint(pt, baseEnriched.geometry)
                         RouteWaypoint(
-                            name = stopNamesCopy.getOrElse(idx) { "Singgah ${idx + 1}" },
+                            name = stopNamesCopy.getOrElse(idx) { localized("Singgah ${idx + 1}", "途经点 ${idx + 1}") },
                             location = pt,
                             elevationM = baseEnriched.elevations.getOrElse(si) { Double.NaN },
                             shapeIndex = si
@@ -1567,8 +1567,8 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             runOnUiThread {
                 if (previewDest != dest) return@runOnUiThread
                 if (routes.isEmpty()) {
-                    tvPreviewSummary.text = "Rute tidak ditemukan"
-                    tvPreviewNote.text = "Coba ubah titik tujuan atau jenis kendaraan"
+                    tvPreviewSummary.text = localized("Rute tidak ditemukan", "未找到路线")
+                    tvPreviewNote.text = localized("Coba ubah titik tujuan atau jenis kendaraan", "请尝试更换目的地或出行方式")
                     clearRouteOverlays()
                     return@runOnUiThread
                 }
@@ -1639,24 +1639,24 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         val arrivalStr = formatArrivalClock(route.totalDurationSeconds)
         val elevInfo = GpxAndElevationManager.computeElevationAhead(route, 0)
         val climbSuffix = if (elevInfo.hasElevation && elevInfo.climbAheadM > 5) "  •  ↑${elevInfo.climbAheadM}m" else ""
-        tvPreviewSummary.text = "$etaStr  •  $distStr$climbSuffix  (Tiba $arrivalStr)"
+        tvPreviewSummary.text = localized("$etaStr  •  $distStr$climbSuffix  (Tiba $arrivalStr)", "$etaStr • $distStr$climbSuffix（$arrivalStr 到达）")
 
         val modeHint = when (route.mode) {
-            VehicleMode.MOTORCYCLE -> "Rute Motor (Bebas Tol)"
-            VehicleMode.CAR -> if (avoidTolls) "Rute Mobil (Hindari Tol)" else "Rute Mobil (Via Jalan Utama/Tol)"
-            VehicleMode.BIKE -> "Mode Bersepeda / Gowes (Jalur Tenang + ClimbPro)"
-            VehicleMode.WALK -> "Rute Jalan Kaki (Trotoar & Jalur Pejalan)"
-            VehicleMode.HIKE -> "Mode Hiking & Trail (Elevasi + Waypoint + Heading Back)"
-            VehicleMode.BUS -> "Koridor Bus / Jalan Arteri Utama"
+            VehicleMode.MOTORCYCLE -> localized("Rute Motor (Bebas Tol)", "摩托车路线（避开收费路段）")
+            VehicleMode.CAR -> if (avoidTolls) localized("Rute Mobil (Hindari Tol)", "驾车路线（避开收费路段）") else localized("Rute Mobil (Via Jalan Utama/Tol)", "驾车路线（主干道或收费路段）")
+            VehicleMode.BIKE -> localized("Mode Bersepeda / Gowes (Jalur Tenang + ClimbPro)", "骑行路线（安静路段和 ClimbPro）")
+            VehicleMode.WALK -> localized("Rute Jalan Kaki (Trotoar & Jalur Pejalan)", "步行路线（人行道和步道）")
+            VehicleMode.HIKE -> localized("Mode Hiking & Trail (Elevasi + Waypoint + Heading Back)", "徒步越野（海拔、途经点和返航）")
+            VehicleMode.BUS -> localized("Koridor Bus / Jalan Arteri Utama", "公交走廊和主干道")
         }
-        val wpNote = if (route.waypoints.isNotEmpty()) " • ${route.waypoints.size} waypoint" else ""
+        val wpNote = if (route.waypoints.isNotEmpty()) localized(" • ${route.waypoints.size} waypoint", " • ${route.waypoints.size} 个途经点") else ""
         tvPreviewNote.text = "$modeHint • ${route.engineUsed}$wpNote"
 
         altRoutesContainer.removeAllViews()
         if (previewRoutes.size > 1) {
             previewRoutes.forEachIndexed { idx, r ->
                 val chip = TextView(this).apply {
-                    text = "Rute ${idx + 1} (${formatDuration(r.totalDurationSeconds)})"
+                    text = localized("Rute ${idx + 1} (${formatDuration(r.totalDurationSeconds)})", "路线 ${idx + 1}（${formatDuration(r.totalDurationSeconds)}）")
                     textSize = 11f
                     setPadding(dp(10), dp(5), dp(10), dp(5))
                     val isSel = idx == selectedRouteIdx
@@ -1715,10 +1715,10 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         if (!TripRecorder.isRecording) {
             TripRecorder.start()
             autoRecordedThisNav = true
-            btnRecordTrip.text = "⏹️ Stop"
+            btnRecordTrip.text = localized("⏹️ Stop", "⏹️ 停止")
             btnRecordTrip.setTextColor(Color.parseColor("#00FF88"))
         }
-        btnHeadingBack.text = if (isHeadingBackMode) "↩️ Balik ✓" else "🔄 Balik"
+        btnHeadingBack.text = if (isHeadingBackMode) localized("↩️ Balik ✓", "↩️ 返航 ✓") else localized("🔄 Balik", "🔄 返航")
 
         searchCard.visibility = View.GONE
         quickPlacesBar.visibility = View.GONE
@@ -1733,8 +1733,8 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         mapView.controller.animateTo(currentLocation)
         applyPhone3DPerspective(is3DPerspectiveEnabled && !northUpLocked, animate = true)
 
-        startNavServiceSafely("Navigasi (${route.mode.shortLabel}) ke $activeDestLabel")
-        speak("Memulai navigasi ${route.mode.label} menuju $activeDestLabel")
+        startNavServiceSafely(localized("Navigasi (${route.mode.shortLabel}) ke $activeDestLabel", "${route.mode.shortLabel}导航至$activeDestLabel"))
+        speak(localized("Memulai navigasi ${route.mode.label} menuju $activeDestLabel", "开始${route.mode.label}导航，前往$activeDestLabel"))
         pushPayload(active = true, forceMapRender = true)
     }
 
@@ -1742,7 +1742,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         val route = activeRoute ?: return
         if (isHeadingBackMode) {
             if (!auto) {
-                Toast.makeText(this, "Sudah dalam mode Heading Back menuju Start", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, localized("Sudah dalam mode Heading Back menuju Start", "正在返回起点"), Toast.LENGTH_SHORT).show()
             }
             return
         }
@@ -1750,7 +1750,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         if (closestIdx < 2) {
             if (!auto) {
                 runOnUiThread {
-                    Toast.makeText(this, "Anda masih berada di dekat titik Start", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, localized("Anda masih berada di dekat titik Start", "您仍在起点附近"), Toast.LENGTH_SHORT).show()
                 }
             }
             return
@@ -1758,7 +1758,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         val reversed = GpxAndElevationManager.buildHeadingBackRoute(route, closestIdx)
         activeRoute = reversed
         activeDestination = reversed.geometry.last()
-        activeDestLabel = "Start"
+        activeDestLabel = localized("Start", "起点")
         previewRoutes = listOf(reversed)
         selectedRouteIdx = 0
         currentStepIndex = 0
@@ -1770,16 +1770,16 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         lastWakeAlertMs = System.currentTimeMillis()
 
         runOnUiThread {
-            btnHeadingBack.text = "↩️ Balik ✓"
+            btnHeadingBack.text = localized("↩️ Balik ✓", "↩️ 返航 ✓")
             renderPreviewRoutesOnMap()
             Toast.makeText(
                 this,
-                if (auto) "↩️ Terdeteksi balik arah — memandu kembali ke Start" else "↩️ Mode Heading Back aktif — memandu ke Start",
+                if (auto) localized("↩️ Terdeteksi balik arah — memandu kembali ke Start", "↩️ 检测到掉头，正在引导您返回起点") else localized("↩️ Mode Heading Back aktif — memandu ke Start", "↩️ 已开启返航，正在引导您返回起点"),
                 Toast.LENGTH_LONG
             ).show()
         }
-        speak("Balik arah, memandu kembali ke titik awal")
-        sendGtr1Notification("[U] HEADING BACK", "Memandu kembali ke titik Start")
+        speak(localized("Balik arah, memandu kembali ke titik awal", "请掉头，返回起点"))
+        sendGtr1Notification(localized("[U] HEADING BACK", "[U] 返航"), localized("Memandu kembali ke titik Start", "正在返回起点"))
         pushPayload(active = true, forceMapRender = true)
     }
 
@@ -1904,7 +1904,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                 put("overspeed", idleOverspeed)
                 put("streetName", "")
                 put("nextStreet", "")
-                put("vehicle", selectedMode.shortLabel)
+                put("vehicle", selectedMode.wireLabel)
                 put("arrivalTime", "")
                 put("zoom", watchZoom)
                 put("heading", if (hasCompassHeading && currentSpeedMs < 1.5f) compassHeadingDeg else currentHeading)
@@ -1937,7 +1937,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         val (closestIdx, distToRoute) = OsmRouter.findClosestPoint(currentLocation, route.geometry)
         val dest = activeDestination
         val now = System.currentTimeMillis()
-        val isGpxTrail = route.engineUsed == "GPX Trail"
+        val isGpxTrail = route.engineUsed == localized("GPX Trail", "GPX 轨迹")
         if (!isGpxTrail && distToRoute > 65.0 && dest != null && (now - lastRerouteMs) > 10000L) {
             lastRerouteMs = now
             rerouteActive(dest)
@@ -2026,13 +2026,13 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         if (overspeed) {
             if (now - lastOverspeedSpeakMs > 20000L) {
                 lastOverspeedSpeakMs = now
-                speak("Perhatian, kecepatan melebihi batas $speedLimitKmh kilometer per jam")
+                speak(localized("Perhatian, kecepatan melebihi batas $speedLimitKmh kilometer per jam", "注意，已超过每小时 $speedLimitKmh 公里的限速"))
             }
             if (now - lastGtr1OverspeedMs > 30000L) {
                 lastGtr1OverspeedMs = now
                 sendGtr1Notification(
-                    "[!] Batas $speedLimitKmh km/j",
-                    "Kecepatan $currentSpeedKmh km/j - kurangi kecepatan!"
+                    localized("[!] Batas $speedLimitKmh km/j", "[!] 限速 $speedLimitKmh km/h"),
+                    localized("Kecepatan $currentSpeedKmh km/j - kurangi kecepatan!", "当前速度 $currentSpeedKmh km/h，请减速！")
                 )
             }
         }
@@ -2047,8 +2047,8 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         val offRouteDistM = if (isOffRoute) distToRoute.roundToInt() else 0
         if (isOffRoute && (now - lastOffRouteSpeakMs) > 25000L) {
             lastOffRouteSpeakMs = now
-            speak("Perhatian, Anda keluar jalur sejauh $offRouteDistM meter")
-            sendGtr1Notification("[!] KELUAR JALUR", "Anda menyimpang $offRouteDistM m dari jalur GPX")
+            speak(localized("Perhatian, Anda keluar jalur sejauh $offRouteDistM meter", "注意，已偏离路线 $offRouteDistM 米"))
+            sendGtr1Notification(localized("[!] KELUAR JALUR", "[!] 偏离路线"), localized("Anda menyimpang $offRouteDistM m dari jalur GPX", "已偏离 GPX 轨迹 $offRouteDistM 米"))
         }
 
         // Smart Wake-on-Turn alert for Auto Screen-Off battery saver mode:
@@ -2064,7 +2064,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             else -> nextStep.maneuver
         }
         val displayStreet = when {
-            isOffRoute -> "Keluar Jalur (${offRouteDistM}m)"
+            isOffRoute -> localized("Keluar Jalur (${offRouteDistM}m)", "偏离路线（${offRouteDistM}米）")
             isHeadingBackMode && (now - lastWakeAlertMs < 12000L) -> "Heading back"
             else -> nextStep.streetName.ifBlank { nextStep.instruction }
         }
@@ -2088,7 +2088,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             put("overspeed", overspeed)
             put("streetName", currentStep.streetName)
             put("nextStreet", displayStreet)
-            put("vehicle", route.mode.shortLabel)
+            put("vehicle", route.mode.wireLabel)
             put("arrivalTime", arrivalStr)
             put("zoom", watchZoom)
             put("heading", effectiveHeading)
@@ -2121,12 +2121,12 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         runOnUiThread {
             tvNavArrow.text = maneuverGlyph(maneuver)
             tvNavDistance.text = when {
-                isOffRoute -> "⚠️ Keluar Jalur"
-                isHeadingBackMode && (now - lastWakeAlertMs < 12000L) -> "Heading back"
+                isOffRoute -> localized("⚠️ Keluar Jalur", "⚠️ 偏离路线")
+                isHeadingBackMode && (now - lastWakeAlertMs < 12000L) -> localized("Heading back", "返航")
                 else -> formatDistance(distToTurn)
             }
             tvNavInstruction.text = when {
-                isOffRoute -> "Kembali ${offRouteDistM} m ke jalur GPX"
+                isOffRoute -> localized("Kembali ${offRouteDistM} m ke jalur GPX", "距 GPX 轨迹 ${offRouteDistM} 米，请返回")
                 nextWp != null && isTrailMode -> "${nextStep.instruction} • ${nextWp.name} (${formatDistance(nextWp.distanceM.toDouble())}, ↑${nextWp.climbM}m)"
                 else -> nextStep.instruction
             }
@@ -2150,11 +2150,11 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                 NavLocalServer.isWatchConnected() && HuaweiWearBridge.isConnected() -> "⌚ Zepp+Huawei ✓"
                 HuaweiWearBridge.isConnected() -> "⌚ ${HuaweiWearBridge.getDeviceName().take(12)} ✓"
                 NavLocalServer.isWatchConnected() -> "⌚ Amazfit ✓"
-                else -> "⌚ Menunggu"
+                else -> localized("⌚ Menunggu", "⌚ 等待连接")
             }
             val speedWarn = if (overspeed) "⚠️ " else ""
             val batTag = if (autoScreenOff) " • 🔋" else ""
-            tvActiveMeta.text = "${speedWarn}Tiba $arrivalStr • $currentSpeedKmh km/j • ${route.mode.shortLabel}$batTag • $watchLabel"
+            tvActiveMeta.text = localized("${speedWarn}Tiba $arrivalStr • $currentSpeedKmh km/j • ${route.mode.shortLabel}$batTag • $watchLabel", "${speedWarn}$arrivalStr 到达 • $currentSpeedKmh km/h • ${route.mode.shortLabel}$batTag • $watchLabel")
             tvActiveMeta.setTextColor(
                 if (overspeed) Color.parseColor("#FF5252") else Color.parseColor("#9FB3C8")
             )
@@ -2164,7 +2164,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
     private fun rerouteActive(dest: GeoPoint) {
         val mode = activeRoute?.mode ?: selectedMode
         val noTolls = avoidTolls || mode == VehicleMode.MOTORCYCLE
-        speak("Menghitung ulang rute")
+        speak(localized("Menghitung ulang rute", "正在重新规划路线"))
         thread {
             val routes = OsmRouter.fetchRoutes(currentLocation, dest, mode, noTolls)
             val bestRaw = routes.firstOrNull() ?: return@thread
@@ -2193,7 +2193,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             when {
                 nextStep.maneuver == "arrive" && distToTurn <= 35.0 && lastSpokenKey != "${baseKey}_arr" -> {
                     lastSpokenKey = "${baseKey}_arr"
-                    speak("Anda telah tiba di tujuan")
+                    speak(localized("Anda telah tiba di tujuan", "您已到达目的地"))
                 }
                 distToTurn <= 45.0 && lastSpokenKey != "${baseKey}_45" -> {
                     lastSpokenKey = "${baseKey}_45"
@@ -2201,7 +2201,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                 }
                 distToTurn in 120.0..180.0 && lastSpokenKey != "${baseKey}_150" && lastSpokenKey != "${baseKey}_45" -> {
                     lastSpokenKey = "${baseKey}_150"
-                    speak("Dalam 150 meter, ${nextStep.instruction}")
+                    speak(localized("Dalam 150 meter, ${nextStep.instruction}", "前方 150 米，${nextStep.instruction}"))
                 }
             }
         }
@@ -2209,25 +2209,25 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         // 2. Universal Watch Turn & Trail Notifications (100% Pure ASCII — zero '?' on GTR 1, Redmi Watch 3 Active, Mi Band)
         if (SavedPlacesManager.isGtr1NotifEnabled(this)) {
             val (dirIcon, dirWord) = when (nextStep.maneuver) {
-                "turn-left" -> "<<<" to "BELOK KIRI"
-                "turn-right" -> ">>>" to "BELOK KANAN"
-                "sharp-left" -> "v<<" to "KIRI TAJAM"
-                "sharp-right" -> ">>v" to "KANAN TAJAM"
-                "slight-left" -> "<\\\\" to "SERONG KIRI"
-                "slight-right" -> "//>" to "SERONG KANAN"
-                "uturn" -> "[U]" to "PUTAR BALIK"
-                "roundabout" -> "(O)" to "BUNDARAN"
-                "arrive" -> "[FIN]" to "TIBA"
-                else -> "^^^" to "LURUS"
+                "turn-left" -> "<<<" to localized("BELOK KIRI", "左转")
+                "turn-right" -> ">>>" to localized("BELOK KANAN", "右转")
+                "sharp-left" -> "v<<" to localized("KIRI TAJAM", "向左急转")
+                "sharp-right" -> ">>v" to localized("KANAN TAJAM", "向右急转")
+                "slight-left" -> "<\\\\" to localized("SERONG KIRI", "向左前方行驶")
+                "slight-right" -> "//>" to localized("SERONG KANAN", "向右前方行驶")
+                "uturn" -> "[U]" to localized("PUTAR BALIK", "掉头")
+                "roundabout" -> "(O)" to localized("BUNDARAN", "环岛")
+                "arrive" -> "[FIN]" to localized("TIBA", "到达")
+                else -> "^^^" to localized("LURUS", "直行")
             }
             val metaLine = buildString {
                 append(formatDistance(remainingDist))
-                if (arrivalStr.isNotBlank()) append(" | Tiba ").append(arrivalStr)
+                if (arrivalStr.isNotBlank()) append(localized(" | Tiba ", " • 到达 ")).append(arrivalStr)
                 if (elevInfo.hasElevation) {
                     if (isHeadingBackMode && elevInfo.descentAheadM > elevInfo.climbAheadM) {
-                        append("\nTurun -").append(elevInfo.descentAheadM).append(" m")
+                        append(localized("\nTurun -", "\n下降 -")).append(elevInfo.descentAheadM).append(" m")
                     } else if (elevInfo.climbAheadM > 0) {
-                        append("\nNanjak +").append(elevInfo.climbAheadM).append(" m")
+                        append(localized("\nNanjak +", "\n爬升 +")).append(elevInfo.climbAheadM).append(" m")
                     }
                 }
                 if (nextWp != null) {
@@ -2240,7 +2240,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             when {
                 nextStep.maneuver == "arrive" && distToTurn <= 35.0 && lastGtr1Key != "${baseKey}_arr" -> {
                     lastGtr1Key = "${baseKey}_arr"
-                    sendGtr1Notification("[FIN] TIBA DI TUJUAN", "${activeDestLabel.ifBlank { "Anda telah tiba" }}\nNavigasi selesai")
+                    sendGtr1Notification(localized("[FIN] TIBA DI TUJUAN", "[FIN] 已到达目的地"), localized("${activeDestLabel.ifBlank { "Anda telah tiba" }}\nNavigasi selesai", "${activeDestLabel.ifBlank { "已到达" }}\n导航结束"))
                 }
                 distToTurn <= 50.0 && lastGtr1Key != "${baseKey}_50" -> {
                     lastGtr1Key = "${baseKey}_50"
@@ -2248,7 +2248,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                 }
                 distToTurn > 50.0 && distToTurn <= 200.0 && lastGtr1Key != "${baseKey}_180" && lastGtr1Key != "${baseKey}_50" -> {
                     lastGtr1Key = "${baseKey}_180"
-                    sendGtr1Notification("$dirIcon ${formatDistance(distToTurn)} | SIAP $dirWord", bodyWithMeta)
+                    sendGtr1Notification(localized("$dirIcon ${formatDistance(distToTurn)} | SIAP $dirWord", "$dirIcon ${formatDistance(distToTurn)} • 准备$dirWord"), bodyWithMeta)
                 }
                 distToTurn > 200.0 && !lastGtr1Key.startsWith(baseKey) -> {
                     lastGtr1Key = "${baseKey}_init"
@@ -2264,7 +2264,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                     val climbTxt = if (nextWp.climbM > 0) " | +${nextWp.climbM} m" else ""
                     sendGtr1Notification(
                         "[WP] ${nextWp.name} (${nextWp.distanceM} m)",
-                        "Mendekati ${nextWp.name}$climbTxt\n${formatDistance(remainingDist)} | Tiba $arrivalStr"
+                        localized("Mendekati ${nextWp.name}$climbTxt\n${formatDistance(remainingDist)} | Tiba $arrivalStr", "即将到达 ${nextWp.name}$climbTxt\n${formatDistance(remainingDist)} • $arrivalStr 到达")
                     )
                 }
             }
@@ -2295,10 +2295,10 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             val mgr = getSystemService(NotificationManager::class.java)
             val channel = NotificationChannel(
                 GTR1_CHANNEL_ID,
-                "Notifikasi Navigasi Universal (Redmi / Mi Band / GTR 1)",
+                localized("Notifikasi Navigasi Universal (Redmi / Mi Band / GTR 1)", "通用导航通知（Redmi / 小米手环 / GTR 1）"),
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Notifikasi belokan, ETA, elevasi & waypoint untuk Redmi Watch, Mi Band, Amazfit GTR 1, dll"
+                description = localized("Notifikasi belokan, ETA, elevasi & waypoint untuk Redmi Watch, Mi Band, Amazfit GTR 1, dll", "向手表或手环发送转向、预计到达时间、海拔和途经点通知")
                 enableVibration(true)
             }
             mgr.createNotificationChannel(channel)
@@ -2338,7 +2338,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
 
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
-            val candidates = listOf(Locale("id", "ID"), Locale("in", "ID"), Locale.getDefault())
+            val candidates = if (simplifiedChinese) listOf(Locale.SIMPLIFIED_CHINESE, Locale.getDefault()) else listOf(Locale("id", "ID"), Locale("in", "ID"), Locale.getDefault())
             for (loc in candidates) {
                 val res = tts?.setLanguage(loc)
                 if (res != null && res != TextToSpeech.LANG_MISSING_DATA && res != TextToSpeech.LANG_NOT_SUPPORTED) {
@@ -2416,15 +2416,15 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         val watchBadge = when {
             NavLocalServer.isWatchConnected() && HuaweiWearBridge.isConnected() -> "⌚ Amazfit + Huawei ✓"
             HuaweiWearBridge.isConnected() -> "⌚ ${HuaweiWearBridge.getDeviceName()} ✓"
-            NavLocalServer.isWatchConnected() -> "⌚ Amazfit Terhubung ✓"
-            else -> "⌚ Menunggu Jam"
+            NavLocalServer.isWatchConnected() -> localized("⌚ Amazfit Terhubung ✓", "⌚ 已连接 Amazfit ✓")
+            else -> localized("⌚ Menunggu Jam", "⌚ 等待手表连接")
         }
-        val gpsBadge = if (hasLocationFix) "GPS Aktif" else "Mencari GPS..."
+        val gpsBadge = if (hasLocationFix) localized("GPS Aktif", "GPS 已定位") else localized("Mencari GPS...", "正在定位…")
         val tileErr = NavMapRenderer.getLastFetchError()
         val tileHint = if (NavMapRenderer.getLoadedTileCount() == 0 && tileErr.isNotEmpty()) {
-            " • ⚠️ Peta: $tileErr"
+            localized(" • ⚠️ Peta: $tileErr", " • ⚠️ 地图：$tileErr")
         } else {
-            " • Tekan lama peta / cari"
+            localized(" • Tekan lama peta / cari", " • 长按地图或搜索")
         }
         tvIdleStatus.text = "$watchBadge • $gpsBadge$tileHint"
     }
@@ -2440,7 +2440,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             suggestions.add(
                 PlaceSuggestion(
                     name = o.getString("name"),
-                    subtitle = "Riwayat • " + o.optString("sub", ""),
+                    subtitle = localized("Riwayat • ", "历史记录 • ") + o.optString("sub", ""),
                     location = pt,
                     distanceMeters = if (hasLocationFix) currentLocation.distanceToAsDouble(pt) else null
                 )
@@ -2457,7 +2457,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         val updated = JSONArray()
         updated.put(JSONObject().apply {
             put("name", item.name)
-            put("sub", item.subtitle.removePrefix("Riwayat • "))
+            put("sub", item.subtitle.removePrefix(localized("Riwayat • ", "历史记录 • ")))
             put("lat", item.location.latitude)
             put("lon", item.location.longitude)
         })
@@ -2488,7 +2488,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         }
         if (fine || coarse) {
             startLocationUpdates()
-            startNavServiceSafely("Siap terhubung ke Amazfit Balance 2")
+            startNavServiceSafely(localized("Siap terhubung ke Amazfit Balance 2", "等待连接 Amazfit Balance 2"))
         }
     }
 
@@ -2536,16 +2536,24 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                 ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
             if (granted) {
                 startLocationUpdates()
-                startNavServiceSafely("Siap terhubung ke Amazfit Balance 2")
+                startNavServiceSafely(localized("Siap terhubung ke Amazfit Balance 2", "等待连接 Amazfit Balance 2"))
             }
         }
     }
 
     private fun showGuideDialog() {
         AlertDialog.Builder(this)
-            .setTitle("Panduan Amazfit & Huawei Nav v3.1")
+            .setTitle(localized("Panduan Amazfit & Huawei Nav v3.1", "Amazfit 与华为手表导航指南"))
             .setMessage(
-                """
+                if (simplifiedChinese) """
+                1. 搜索目的地、长按地图选点，或选择家、公司或收藏。预览路线时点击 ☆ 可保存地点。
+                2. 选择出行方式并比较路线。摩托车会避开收费路段。点击 🔊 可切换语音播报。
+                3. 点“离线地图”下载沿途地图，或在设置中下载周边 3.5 公里地图。手机和手表共享缓存。
+                4. 在设置中选择自动或手动限速。超速时会有语音和振动提醒。
+                5. 在 Amazfit 手表上打开导航应用，地图和缩放会自动同步。
+                6. 华为手表可在设置中启用 Wear Engine 全屏地图，或在华为运动健康中允许转向通知。
+                7. 其他设备可启用通用通知，并在配套应用中允许 Amazfit 导航发送通知。
+                """.trimIndent() else """
                 1. Cari tujuan di kolom atas (saran otomatis), tekan lama titik di peta, atau pakai pintasan 1-tap 🏠 Rumah / 🏢 Kantor / ⭐ Favorit (tekan ☆ saat pratinjau rute untuk menyimpan).
                 2. Pilih kendaraan: Mobil, Motor (otomatis hindari tol), Jalan Kaki, atau Bus, lalu bandingkan rute alternatif. Panduan suara Bahasa Indonesia (🔊/🔇) aktif otomatis.
                 3. Peta Offline Bersama: tekan "📥 Offline" di pratinjau rute, atau buka ⚙️ Pengaturan untuk mengunduh area sekitar (3.5 km). Cache dipakai bersama oleh HP, Amazfit & Huawei Watch!
@@ -2555,7 +2563,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                 7. Mode Universal (Amazfit GTR 1 / GTR 2 / GTS 2e / jam lain): aktifkan Notifikasi Belokan di ⚙️ Pengaturan & izinkan "Amazfit Nav" di Zepp / Huawei Health.
                 """.trimIndent()
             )
-            .setPositiveButton("Mengerti", null)
+            .setPositiveButton(localized("Mengerti", "知道了"), null)
             .show()
     }
 
@@ -2571,7 +2579,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
 
     private fun formatDuration(seconds: Double): String {
         val mins = (seconds / 60.0).toInt().coerceAtLeast(1)
-        return if (mins >= 60) "${mins / 60} j ${mins % 60} mnt" else "$mins mnt"
+        return if (mins >= 60) localized("${mins / 60} j ${mins % 60} mnt", "${mins / 60}小时${mins % 60}分钟") else localized("$mins mnt", "${mins}分钟")
     }
 
     private fun formatArrivalClock(secondsFromNow: Double): String {
@@ -2620,7 +2628,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         if (showToast) {
             Toast.makeText(
                 this,
-                if (locked) "🔒 Kunci Utara (North-Up): Peta stabil, panah berputar" else "🧭 Kompas Aktif (Heading-Up): Peta ikut arah hadap",
+                if (locked) localized("🔒 Kunci Utara (North-Up): Peta stabil, panah berputar", "🔒 北向上：地图固定，箭头旋转") else localized("🧭 Kompas Aktif (Heading-Up): Peta ikut arah hadap", "🧭 朝向向上：地图随朝向旋转"),
                 Toast.LENGTH_SHORT
             ).show()
         }

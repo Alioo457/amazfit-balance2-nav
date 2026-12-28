@@ -10,8 +10,8 @@ import kotlin.math.*
 
 enum class VehicleMode(
     val id: String,
-    val label: String,
-    val shortLabel: String,
+    private val originalLabel: String,
+    val wireLabel: String,
     val valhallaCosting: String,
     val osrmProfile: String
 ) {
@@ -20,7 +20,20 @@ enum class VehicleMode(
     BIKE("bike", "Bersepeda", "Sepeda", "bicycle", "bike"),
     WALK("walk", "Jalan Kaki", "Jalan", "pedestrian", "foot"),
     HIKE("hike", "Hiking / Trail", "Hiking", "pedestrian", "foot"),
-    BUS("bus", "Bus", "Bus", "bus", "driving")
+    BUS("bus", "Bus", "Bus", "bus", "driving");
+
+    val shortLabel: String
+        get() = if (!simplifiedChinese) wireLabel else when (this) {
+            CAR -> "驾车"
+            MOTORCYCLE -> "摩托车"
+            BIKE -> "骑行"
+            WALK -> "步行"
+            HIKE -> "徒步"
+            BUS -> "公交"
+        }
+
+    val label: String
+        get() = if (simplifiedChinese) shortLabel else originalLabel
 }
 
 data class PlaceSuggestion(
@@ -122,7 +135,7 @@ object OsmRouter {
 
         // 2. Fallback to Nominatim (Indonesia first, then global if empty)
         for (urlStr in listOf(
-            "https://nominatim.openstreetmap.org/search?format=json&limit=$limit&countrycodes=id&q=$encoded",
+            "https://nominatim.openstreetmap.org/search?format=json&limit=$limit&${localized("countrycodes=id", "accept-language=zh-CN")}&q=$encoded",
             "https://nominatim.openstreetmap.org/search?format=json&limit=$limit&q=$encoded"
         )) {
             var nomConn: HttpURLConnection? = null
@@ -283,7 +296,7 @@ object OsmRouter {
                     "directions_options",
                     JSONObject().apply {
                         put("units", "kilometers")
-                        put("language", "id-ID")
+                        put("language", localized("id-ID", "en-US"))
                     }
                 )
             }
@@ -305,7 +318,7 @@ object OsmRouter {
 
             val out = mutableListOf<RouteResult>()
             root.optJSONObject("trip")?.let { trip ->
-                parseValhallaTrip(trip, mode, if (avoidTolls || mode == VehicleMode.MOTORCYCLE) "Tanpa Tol" else "Rute Utama")?.let {
+                parseValhallaTrip(trip, mode, if (avoidTolls || mode == VehicleMode.MOTORCYCLE) localized("Tanpa Tol", "避开收费路段") else localized("Rute Utama", "主路线"))?.let {
                     out.add(it)
                 }
             }
@@ -313,7 +326,7 @@ object OsmRouter {
             if (alts != null) {
                 for (i in 0 until alts.length()) {
                     val altTrip = alts.getJSONObject(i).optJSONObject("trip") ?: continue
-                    parseValhallaTrip(altTrip, mode, "Alternatif ${i + 1}")?.let { out.add(it) }
+                    parseValhallaTrip(altTrip, mode, localized("Alternatif ${i + 1}", "备选路线 ${i + 1}"))?.let { out.add(it) }
                 }
             }
             out
@@ -359,8 +372,8 @@ object OsmRouter {
                     val mappedMan = mapValhallaManeuver(typeCode)
                     // Avoid duplicate intermediate "arrive" steps except at the final leg
                     if (mappedMan == "arrive" && legIdx < legs.length() - 1) continue
-                    val instruction = m.optString("instruction", "").ifBlank {
-                        buildIndonesianInstruction(mappedMan, street)
+                    val instruction = if (simplifiedChinese) buildInstruction(mappedMan, street) else m.optString("instruction", "").ifBlank {
+                        buildInstruction(mappedMan, street)
                     }
                     steps.add(
                         NavStep(
@@ -447,7 +460,7 @@ object OsmRouter {
                         NavStep(
                             maneuver = maneuver,
                             streetName = street,
-                            instruction = buildIndonesianInstruction(maneuver, street),
+                            instruction = buildInstruction(maneuver, street),
                             location = pt,
                             shapeIndex = idx,
                             distanceMeters = s.optDouble("distance", 0.0),
@@ -463,7 +476,7 @@ object OsmRouter {
                 steps = steps,
                 totalDistanceMeters = route.getDouble("distance"),
                 totalDurationSeconds = route.getDouble("duration"),
-                summaryLabel = "Rute OSRM",
+                summaryLabel = localized("Rute OSRM", "OSRM 路线"),
                 engineUsed = "OSRM"
             )
         } catch (_: Exception) {
@@ -544,20 +557,20 @@ object OsmRouter {
         }
     }
 
-    fun buildIndonesianInstruction(maneuver: String, street: String): String {
+    fun buildInstruction(maneuver: String, street: String): String {
         val action = when (maneuver) {
-            "turn-left" -> "Belok kiri"
-            "turn-right" -> "Belok kanan"
-            "sharp-left" -> "Belok tajam ke kiri"
-            "sharp-right" -> "Belok tajam ke kanan"
-            "slight-left" -> "Ambil serong kiri"
-            "slight-right" -> "Ambil serong kanan"
-            "uturn" -> "Putar balik"
-            "roundabout" -> "Masuk bundaran"
-            "arrive" -> "Anda telah tiba di tujuan"
-            else -> "Lurus terus"
+            "turn-left" -> localized("Belok kiri", "左转")
+            "turn-right" -> localized("Belok kanan", "右转")
+            "sharp-left" -> localized("Belok tajam ke kiri", "向左急转")
+            "sharp-right" -> localized("Belok tajam ke kanan", "向右急转")
+            "slight-left" -> localized("Ambil serong kiri", "向左前方行驶")
+            "slight-right" -> localized("Ambil serong kanan", "向右前方行驶")
+            "uturn" -> localized("Putar balik", "掉头")
+            "roundabout" -> localized("Masuk bundaran", "进入环岛")
+            "arrive" -> localized("Anda telah tiba di tujuan", "您已到达目的地")
+            else -> localized("Lurus terus", "继续直行")
         }
-        return if (street.isNotBlank() && maneuver != "arrive") "$action ke $street" else action
+        return if (street.isNotBlank() && maneuver != "arrive") localized("$action ke $street", "$action，前往$street") else action
     }
 
     fun bearingDegrees(from: GeoPoint, to: GeoPoint): Double {

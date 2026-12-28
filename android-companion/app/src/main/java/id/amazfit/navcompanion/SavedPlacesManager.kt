@@ -22,7 +22,7 @@ data class SavedPlace(
 
     companion object {
         fun fromJson(o: JSONObject): SavedPlace = SavedPlace(
-            name = o.optString("name", "Tempat"),
+            name = o.optString("name", localized("Tempat", "地点")),
             subtitle = o.optString("sub", ""),
             lat = o.getDouble("lat"),
             lon = o.getDouble("lon")
