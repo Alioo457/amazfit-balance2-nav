@@ -56,4 +56,6 @@
     <string name="ui_68_km_j">68 km/h</string>
     <string name="ui_share_action">✨ 3D 分享工作室</string>
     <string name="ui_save_gpx">💾 GPX</string>
+    <string name="zoom_watch_in">放大手表地图</string>
+    <string name="zoom_watch_out">缩小手表地图</string>
 </resources>

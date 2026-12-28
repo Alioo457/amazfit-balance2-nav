@@ -164,6 +164,17 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
     @Volatile private var avoidTolls: Boolean = true
     @Volatile private var darkMapMode: Boolean = true
     @Volatile private var watchZoom: Int = 16
+    @Volatile private var phoneZoomId = 0L
+    private val watchPrefs by lazy { getSharedPreferences("zepp_navigation", MODE_PRIVATE) }
+    private val watchAlerts = WatchAlerts()
+
+    private fun adjustWatchZoom(delta: Int) {
+        val next = (watchZoom + delta).coerceIn(14, 18)
+        if (next == watchZoom) return
+        phoneZoomId = maxOf(System.currentTimeMillis(), phoneZoomId + 1)
+        watchZoom = next
+        pushPayload(active = isNavigating, forceMapRender = true)
+    }
 
     // Preview vs Active Navigation state
     @Volatile private var previewDest: GeoPoint? = null
@@ -225,14 +236,6 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         }
     }
 
-    @Volatile private var lastMapRenderMs: Long = 0L
-    @Volatile private var lastMapPos: GeoPoint? = null
-    @Volatile private var lastMapHeading: Double = -999.0
-    @Volatile private var lastMapZoom: Int = -1
-    @Volatile private var lastMapDark: Boolean = true
-    @Volatile private var lastMapNorthUp: Boolean = false
-    @Volatile private var isRenderingMap: Boolean = false
-
     private val routeLines = mutableListOf<Polyline>()
     private val waypointMarkers = mutableListOf<Marker>()
     private var userMarker: Marker? = null
@@ -244,6 +247,13 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
     private var pendingSearchRunnable: Runnable? = null
 
     private val uiHandler = Handler(Looper.getMainLooper())
+    private val watchMaps = WatchMapPipeline(uiHandler) { png ->
+        if (NavLocalServer.updateMapPng(png) && SavedPlacesManager.isHuaweiEnabled(this)) {
+            thread(isDaemon = true, name = "HuaweiMapSend") {
+                HuaweiWearBridge.sendMapPng(this, png)
+            }
+        }
+    }
     private val statusTicker = object : Runnable {
         override fun run() {
             refreshStatusLabels()
@@ -280,7 +290,11 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                 }
             }
         }
-        NavLocalServer.onZoomRequested = handleWatchZoom
+        NavLocalServer.onZoomRequested = { zoom, seenId ->
+            runOnUiThread {
+                if (phoneZoomId == 0L || seenId == phoneZoomId) handleWatchZoom(zoom)
+            }
+        }
         NavLocalServer.onCompassLockRequested = handleWatchToggleCompass
         NavLocalServer.start()
 
@@ -347,6 +361,8 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         btnTilt3D = findViewById(R.id.btnTilt3D)
         view3DHorizonScrim = findViewById(R.id.view3DHorizonScrim)
         btnSettings = findViewById(R.id.btnSettings)
+        findViewById<TextView>(R.id.watchZoomIn).setOnClickListener { adjustWatchZoom(1) }
+        findViewById<TextView>(R.id.watchZoomOut).setOnClickListener { adjustWatchZoom(-1) }
         idleBottomBar = findViewById(R.id.idleBottomBar)
         tvIdleStatus = findViewById(R.id.tvIdleStatus)
         routePreviewSheet = findViewById(R.id.routePreviewSheet)
@@ -1182,6 +1198,46 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         else -> localized("$setting km/j", "$setting km/h")
     }
 
+    private fun addWatchAlertSettings(container: LinearLayout) {
+        fun refresh() = pushPayload(active = isNavigating, skipMapRender = true)
+        fun choice(key: String, title: String, values: List<Int>, labels: List<String>, default: Int): Button {
+            val button = Button(this)
+            fun selected() = values.indexOf(watchPrefs.getInt(key, default)).coerceAtLeast(0)
+            fun update() { button.text = "$title · ${labels[selected()]}" }
+            update()
+            button.setOnClickListener {
+                AlertDialog.Builder(this).setTitle(title)
+                    .setSingleChoiceItems(labels.toTypedArray(), selected()) { dialog, index ->
+                        watchPrefs.edit().putInt(key, values[index]).apply()
+                        update()
+                        refresh()
+                        dialog.dismiss()
+                    }.show()
+            }
+            return button
+        }
+        val strength = choice("strength", localized("Intensitas getaran", "振动强度"), listOf(1, 2, 3),
+            listOf(localized("Lemah", "弱"), localized("Sedang", "中"), localized("Kuat", "强")), 3)
+        val meters = listOf(30, 50, 80, 100, 150, 200)
+        val distance = choice("distance", localized("Jarak sebelum belokan", "转弯提前提醒距离"),
+            meters, meters.map { localized("$it m", "$it 米") }, 50)
+        val toggle = Switch(this).apply {
+            text = localized("Getaran navigasi Amazfit", "Amazfit 手表导航振动")
+            isChecked = watchPrefs.getBoolean("enabled", true)
+            strength.isEnabled = isChecked
+            distance.isEnabled = isChecked
+            setOnCheckedChangeListener { _, checked ->
+                watchPrefs.edit().putBoolean("enabled", checked).apply()
+                strength.isEnabled = checked
+                distance.isEnabled = checked
+                refresh()
+            }
+        }
+        container.addView(toggle)
+        container.addView(strength)
+        container.addView(distance)
+    }
+
     private fun showSettingsDialog() {
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1190,33 +1246,34 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
 
         // 0. Smart Battery Saver: Auto Screen Off & Wake-on-Turn
         val tvBatteryTitle = TextView(this).apply {
-            text = localized("🔋 Auto Screen Off (Hemat Baterai Jam)", "🔋 自动息屏（手表省电）")
+            text = localized("⌚ Layar jam", "⌚ 手表显示")
             textSize = 15f
             setTypeface(null, android.graphics.Typeface.BOLD)
         }
-        val swAutoScreenOff = Switch(this).apply {
-            text = localized("Matikan layar otomatis & nyala saat mau belok", "自动息屏，临近转弯时亮屏")
-            isChecked = SavedPlacesManager.isAutoScreenOffEnabled(this@MainActivity)
+        val swWatchAlwaysOn = Switch(this).apply {
+            text = localized("Layar jam selalu menyala", "手表屏幕常亮")
+            isChecked = !SavedPlacesManager.isAutoScreenOffEnabled(this@MainActivity)
             setPadding(0, dp(4), 0, dp(2))
             setOnCheckedChangeListener { _, checked ->
-                SavedPlacesManager.setAutoScreenOffEnabled(this@MainActivity, checked)
+                SavedPlacesManager.setAutoScreenOffEnabled(this@MainActivity, !checked)
                 pushPayload(active = isNavigating, forceMapRender = false)
                 Toast.makeText(
                     this@MainActivity,
-                    if (checked) localized("Auto Screen Off aktif: layar bangun saat mau belok", "已开启自动息屏，临近转弯时亮屏") else localized("Layar jam selalu menyala (Always-On)", "手表屏幕常亮"),
+                    if (!checked) localized("Auto Screen Off aktif: layar bangun saat mau belok", "已开启自动息屏，临近转弯时亮屏") else localized("Layar jam selalu menyala (Always-On)", "手表屏幕常亮"),
                     Toast.LENGTH_SHORT
                 ).show()
             }
         }
         val tvBatteryHint = TextView(this).apply {
-            text = localized("Saat jalan lurus, layar jam otomatis redup/mati untuk hemat baterai. Saat mendekati belokan (≤120 m), waypoint, atau balik arah, layar otomatis menyala + bergetar.", "直行时手表会调暗或关闭屏幕。距离转弯不超过 120 米、接近途经点或掉头时，手表会自动亮屏并振动。")
+            text = localized("Selama navigasi, layar jam tetap menyala dan memakai lebih banyak baterai. Nonaktifkan untuk menghemat daya.", "导航时手表屏幕保持常亮，耗电量会增加。关闭后恢复自动息屏，导航提醒时亮屏。")
             textSize = 12f
             alpha = 0.78f
             setPadding(0, 0, 0, dp(12))
         }
         container.addView(tvBatteryTitle)
-        container.addView(swAutoScreenOff)
+        container.addView(swWatchAlwaysOn)
         container.addView(tvBatteryHint)
+        addWatchAlertSettings(container)
 
         // 1. Speed limit row
         val tvSpeedTitle = TextView(this).apply {
@@ -1698,6 +1755,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         val route = previewRoutes.getOrNull(selectedRouteIdx) ?: return
         val dest = previewDest ?: return
 
+        watchAlerts.start()
         activeRoute = route
         activeDestination = dest
         activeDestLabel = previewLabel
@@ -1756,6 +1814,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             return
         }
         val reversed = GpxAndElevationManager.buildHeadingBackRoute(route, closestIdx)
+        watchAlerts.start()
         activeRoute = reversed
         activeDestination = reversed.geometry.last()
         activeDestLabel = localized("Start", "起点")
@@ -1907,6 +1966,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                 put("vehicle", selectedMode.wireLabel)
                 put("arrivalTime", "")
                 put("zoom", watchZoom)
+                put("phoneZoomId", phoneZoomId)
                 put("heading", if (hasCompassHeading && currentSpeedMs < 1.5f) compassHeadingDeg else currentHeading)
                 put("northUp", northUpLocked)
                 put("trailMode", selectedMode == VehicleMode.HIKE || selectedMode == VehicleMode.BIKE)
@@ -1938,13 +1998,22 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         val dest = activeDestination
         val now = System.currentTimeMillis()
         val isGpxTrail = route.engineUsed == localized("GPX Trail", "GPX 轨迹")
+        // Capture the pending maneuver before the normal 30 m display advance.
+        val pendingIndex = (currentStepIndex + 1).coerceAtMost(route.steps.lastIndex)
+        val pending = route.steps[pendingIndex]
+        val traveled = route.cumulativeMeters.getOrElse(closestIdx) { 0.0 }
+        val along = route.cumulativeMeters.getOrElse(pending.shapeIndex) { traveled } - traveled
+        val direct = currentLocation.distanceToAsDouble(pending.location)
+        val limit = watchPrefs.getInt("distance", 50)
+        watchAlerts.observe(now, pendingIndex, pending.maneuver, if (direct <= 30.0) direct else maxOf(along, direct),
+            limit, distToRoute, isGpxTrail, hasLocationFix)
         if (!isGpxTrail && distToRoute > 65.0 && dest != null && (now - lastRerouteMs) > 10000L) {
+            NavLocalServer.updateWatchAlert(watchAlerts.current(now))
             lastRerouteMs = now
             rerouteActive(dest)
             return
         }
 
-        val traveled = route.cumulativeMeters.getOrElse(closestIdx) { 0.0 }
         if (traveled > maxRouteProgressMeters) {
             maxRouteProgressMeters = traveled
         }
@@ -2077,6 +2146,9 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
 
         val json = JSONObject().apply {
             put("active", true)
+            put("vibrationEnabled", watchPrefs.getBoolean("enabled", true))
+            put("vibrationStrength", watchPrefs.getInt("strength", 3))
+            put("watchAlert", watchAlerts.current(now))
             put("maneuver", maneuver)
             put("distanceToTurn", distToTurn.toInt())
             put("turnProgress", turnProgress)
@@ -2091,6 +2163,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             put("vehicle", route.mode.wireLabel)
             put("arrivalTime", arrivalStr)
             put("zoom", watchZoom)
+            put("phoneZoomId", phoneZoomId)
             put("heading", effectiveHeading)
             put("northUp", northUpLocked)
             put("trailMode", isTrailMode)
@@ -2169,6 +2242,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             val routes = OsmRouter.fetchRoutes(currentLocation, dest, mode, noTolls)
             val bestRaw = routes.firstOrNull() ?: return@thread
             val best = GpxAndElevationManager.enrichRouteWithElevation(bestRaw)
+            watchAlerts.reroute()
             activeRoute = best
             currentStepIndex = 0
             previewRoutes = listOf(best) + routes.drop(1)
@@ -2358,58 +2432,13 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         trailMode: Boolean,
         force: Boolean
     ) {
-        if (isRenderingMap) return
-        val now = System.currentTimeMillis()
-        val prevPos = lastMapPos
-        val moved = prevPos == null || userPos.distanceToAsDouble(prevPos) >= 15.0
-        val rawDiff = abs(headingDeg - lastMapHeading) % 360.0
-        val headingDiff = if (rawDiff > 180.0) 360.0 - rawDiff else rawDiff
-        val rotated = lastMapHeading < -100.0 || headingDiff >= 18.0
-        val zoomChanged = watchZoom != lastMapZoom
-        val themeChanged = darkMapMode != lastMapDark
-        val northUpChanged = northUpLocked != lastMapNorthUp
-        val elapsed = now - lastMapRenderMs
-
-        if (!force && !zoomChanged && !themeChanged && !northUpChanged && ((!moved && !rotated) || elapsed < 3000L)) {
-            return
-        }
-
-        isRenderingMap = true
-        lastMapRenderMs = now
-        lastMapPos = GeoPoint(userPos.latitude, userPos.longitude)
-        lastMapHeading = headingDeg
-        lastMapZoom = watchZoom
-        lastMapDark = darkMapMode
-        lastMapNorthUp = northUpLocked
-
-        val z = watchZoom
-        val dark = darkMapMode
-        val lockedNorth = northUpLocked
-        val use3D = is3DPerspectiveEnabled
-        thread(isDaemon = true, name = "NavMapRender") {
-            try {
-                val png = NavMapRenderer.renderMapPng(
-                    userPos = userPos,
-                    headingDeg = headingDeg,
-                    route = routeGeom,
-                    zoom = z,
-                    darkMode = dark,
-                    waypoints = waypoints,
-                    trailMode = trailMode,
-                    northUpLocked = lockedNorth,
-                    perspective3D = use3D
-                )
-                if (png != null && png.isNotEmpty()) {
-                    NavLocalServer.updateMapPng(png)
-                    HuaweiWearBridge.sendMapPng(this, png)
-                    uiHandler.post {
-                        pushPayload(active = isNavigating, forceMapRender = false, skipMapRender = true)
-                    }
-                }
-            } finally {
-                isRenderingMap = false
-            }
-        }
+        watchMaps.offer(
+            WatchMapPipeline.View(
+                GeoPoint(userPos.latitude, userPos.longitude), headingDeg, routeGeom,
+                waypoints, trailMode, watchZoom, darkMapMode, northUpLocked, is3DPerspectiveEnabled
+            ),
+            force
+        )
     }
 
     private fun refreshStatusLabels() {
@@ -2778,6 +2807,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
     override fun onDestroy() {
         super.onDestroy()
         unregisterCompassSensors()
+        watchMaps.close()
         uiHandler.removeCallbacks(statusTicker)
         tts?.stop()
         tts?.shutdown()

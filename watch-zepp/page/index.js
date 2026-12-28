@@ -9,7 +9,14 @@ import {
   resetDropWristScreenOff,
   setWakeUpRelaunch
 } from '@zos/display'
-import { Vibrator, HeartRate } from '@zos/sensor'
+import {
+  Vibrator, HeartRate, VIBRATOR_SCENE_DURATION_LONG,
+  VIBRATOR_SCENE_SHORT_LIGHT, VIBRATOR_SCENE_SHORT_MIDDLE, VIBRATOR_SCENE_SHORT_STRONG
+} from '@zos/sensor'
+import {
+  onKey, offKey, onDigitalCrown, offDigitalCrown,
+  KEY_HOME, KEY_SHORTCUT, KEY_UP, KEY_DOWN, KEY_EVENT_CLICK
+} from '@zos/interaction'
 import { getText } from '@zos/i18n'
 
 const chinese = getText('nav_language') === 'zh-Hans'
@@ -236,8 +243,13 @@ Page(
   BasePage({
     state: {
       pollTimer: null,
+      polling: false,
+      refreshPending: false,
+      mapEpoch: 0,
       compact: false,
-      keepAwakeTicks: 0,
+      foreground: true,
+      alwaysOn: false,
+      renewAt: 0,
       destroyed: false,
       vibrator: null,
       hrSensor: null,
@@ -251,12 +263,17 @@ Page(
       northUpLocked: false,
       pendingNorthUp: -1,
       lastElevKey: '',
-      lastOverspeedVibMs: 0,
+      alertTimer: null,
+      alertUntil: 0,
+      phoneZoomId: 0,
       lastWakeActionMs: Date.now(),
       isScreenSleeping: false,
-      autoScreenOff: true,
       mapSeq: 0,
       zoom: 16,
+      keysBound: false,
+      crownBound: false,
+      crownDegrees: 0,
+      lastCrownMs: 0,
       hasRealMap: false,
       mapImgPath: '',
       widgets: {}
@@ -440,12 +457,96 @@ Page(
 
       // Start polling independently of the optional HUD and fallback canvas.
       this.scheduleNextPoll(300)
+      this.bindZoomInputs()
       try {
         this.buildHud(midY, signSz, zoomSz)
       } catch (error) {
         this.state.compact = true
         console.log('Compact layout', String(error))
       }
+    },
+
+    changeZoom(step) {
+      if (this.state.destroyed) return
+      this.state.lastWakeActionMs = Date.now()
+      this.setSleepCurtain(false)
+      const next = Math.max(14, Math.min(18, this.state.zoom + step))
+      if (next === this.state.zoom) return
+      this.state.zoom = next
+      this.vibrateShort()
+      this.scheduleNextPoll(100)
+      const status = this.state.widgets.status
+      if (status) status.setProperty(prop.TEXT, tr('Zoom ', '缩放 ') + next + 'x')
+    },
+
+    bindZoomInputs() {
+      const state = this.state
+      if (state.destroyed) return
+      if (!state.keysBound) {
+        try {
+          onKey({
+            callback: (key, action) => {
+              if (!state.keysBound || state.destroyed || action !== KEY_EVENT_CLICK) return false
+              if (key === KEY_HOME || key === KEY_UP) this.changeZoom(1)
+              else if (key === KEY_SHORTCUT || key === KEY_DOWN) this.changeZoom(-1)
+              else return false
+              return true
+            }
+          })
+          state.keysBound = true
+        } catch (err) {
+          console.log('Keys unavailable', String(err))
+        }
+      }
+      if (!state.crownBound) {
+        try {
+          onDigitalCrown({
+            callback: (key, degree) => {
+              if (!state.crownBound || state.destroyed || key !== KEY_HOME || !degree) return
+              const now = Date.now()
+              if (now - state.lastCrownMs > 350 || state.crownDegrees * degree < 0) {
+                state.crownDegrees = 0
+              }
+              state.lastCrownMs = now
+              state.crownDegrees += degree
+              // Zepp reports clockwise motion as negative degrees.
+              if (Math.abs(state.crownDegrees) >= 15) {
+                this.changeZoom(state.crownDegrees < 0 ? 1 : -1)
+                state.crownDegrees %= 15
+              }
+            }
+          })
+          state.crownBound = true
+        } catch (err) {
+          console.log('Crown unavailable', String(err))
+        }
+      }
+    },
+
+    unbindZoomInputs() {
+      const state = this.state
+      if (state.keysBound) {
+        state.keysBound = false
+        try { offKey() } catch (err) {}
+      }
+      if (state.crownBound) {
+        state.crownBound = false
+        try { offDigitalCrown() } catch (err) {}
+      }
+      state.crownDegrees = 0
+    },
+
+    onShow() {
+      this.state.foreground = true
+      this.bindZoomInputs()
+    },
+
+    onHide() {
+      this.state.foreground = false
+      this.state.alwaysOn = false
+      this.allowScreenOff()
+      this.cancelNavVibration()
+      this.unbindZoomInputs()
     },
 
     buildHud(midY, signSz, zoomSz) {
@@ -598,16 +699,7 @@ Page(
         color: 0xffffff,
         text_size: s(24),
         text: '+',
-        click_func: () => {
-          this.state.lastWakeActionMs = Date.now()
-          if (this.state.zoom < 18) {
-            this.state.zoom++
-            if (this.state.widgets.status) {
-              this.state.widgets.status.setProperty(prop.TEXT, tr('Zoom ', '缩放 ') + this.state.zoom + 'x')
-            }
-            this.scheduleNextPoll(100)
-          }
-        }
+        click_func: () => this.changeZoom(1)
       })
 
       createWidget(widget.BUTTON, {
@@ -621,16 +713,7 @@ Page(
         color: 0xffffff,
         text_size: s(24),
         text: '-',
-        click_func: () => {
-          this.state.lastWakeActionMs = Date.now()
-          if (this.state.zoom > 14) {
-            this.state.zoom--
-            if (this.state.widgets.status) {
-              this.state.widgets.status.setProperty(prop.TEXT, tr('Zoom ', '缩放 ') + this.state.zoom + 'x')
-            }
-            this.scheduleNextPoll(100)
-          }
-        }
+        click_func: () => this.changeZoom(-1)
       })
 
       // 6. BOTTOM FLOATING TRANSLUCENT GLASS PILL (Unified Telemetry + Optional Elevation Graph)
@@ -773,9 +856,14 @@ Page(
         if (readyState === 'transferred' && file.filePath) {
           const params = file.params || {}
           if (params.type === 'map') {
-            const newSeq = parseInt(params.seq || '0', 10) || this.state.mapSeq + 1
-            this.state.mapSeq = newSeq
+            const seq = Number(params.seq)
+            const epoch = Number(params.epoch || 0)
+            if (!(seq > 0) || epoch < this.state.mapEpoch ||
+                (epoch === this.state.mapEpoch && seq <= this.state.mapSeq)) return
+            if (!this.state.widgets.mapImg) return
             this.showMapImage(file.filePath)
+            this.state.mapEpoch = epoch
+            this.state.mapSeq = seq
           }
         }
       })
@@ -783,9 +871,6 @@ Page(
 
     showMapImage(filePath) {
       const prevPath = this.state.mapImgPath
-      this.state.mapImgPath = filePath
-      this.state.hasRealMap = true
-
       if (this.state.widgets.canvas) {
         try {
           this.state.widgets.canvas.clear({ x: 0, y: 0, w: SCREEN_W, h: SCREEN_H })
@@ -805,6 +890,8 @@ Page(
         })
       }
 
+      this.state.mapImgPath = filePath
+      this.state.hasRealMap = true
       if (prevPath && prevPath !== filePath) {
         try {
           rmSync({ path: prevPath })
@@ -814,19 +901,34 @@ Page(
 
     scheduleNextPoll(delayMs) {
       if (this.state.destroyed) return
-      if (this.state.pollTimer) {
+      if (this.state.polling) {
+        this.state.refreshPending = true
+        return
+      }
+      if (this.state.pollTimer !== null) {
         clearTimeout(this.state.pollTimer)
       }
       this.state.pollTimer = setTimeout(() => {
+        this.state.pollTimer = null
         this.fetchNav()
       }, delayMs)
     },
 
+    finishPoll(delayMs) {
+      this.state.polling = false
+      this.scheduleNextPoll(this.state.refreshPending ? 40 : delayMs)
+      this.state.refreshPending = false
+    },
+
     fetchNav() {
-      if (this.state.destroyed) return
+      if (this.state.destroyed || this.state.polling) return
+      this.state.polling = true
+      const started = Date.now()
       const reqPayload = {
         method: 'GET_NAV',
         mapSeq: this.state.mapSeq,
+        mapEpoch: this.state.mapEpoch,
+        phoneZoomId: this.state.phoneZoomId,
         zoom: this.state.zoom
       }
       if (this.state.pendingNorthUp === 0 || this.state.pendingNorthUp === 1) {
@@ -838,7 +940,7 @@ Page(
         request = this.request(reqPayload, { timeout: 5000 })
         if (!request || typeof request.then !== 'function') throw Error('Zepp')
       } catch (error) {
-        this.scheduleNextPoll(1500)
+        this.finishPoll(1500)
         this.showConnectionError(tr('Zepp belum siap', '等待 Zepp 服务'))
         return
       }
@@ -846,6 +948,8 @@ Page(
         .then((res) => {
           if (this.state.destroyed) return
           if (res && res.ok && res.data) {
+            this.updateScreenPolicy(res.data)
+            this.applyWatchControls(res.data)
             try {
               if (this.state.compact) this.updateCompact(res.data)
               else this.updateUI(res.data)
@@ -857,8 +961,11 @@ Page(
             const msg = res && res.error ? res.error : tr('Server HP mati', '手机服务未启动')
             this.showConnectionError(msg === 'EMPTY_PHONE_RESPONSE' ? tr('Respons HP kosong', '手机响应为空') : String(msg).replace('PHONE_ERROR: ', tr('HP: ', '手机：')))
           }
-          const nextDelay = this.state.isScreenSleeping ? 2000 : 1000
-          this.scheduleNextPoll(nextDelay)
+          // Budget the round trip into the interval. Leave BLE time for map files.
+          const active = res && res.ok && res.data && res.data.active
+          const elapsed = Math.max(0, Date.now() - started)
+          this.finishPoll(this.state.isScreenSleeping ? 2000 :
+            active ? Math.max(120, 650 - elapsed) : 1000)
         })
         .catch((err) => {
           if (this.state.destroyed) return
@@ -868,7 +975,7 @@ Page(
               : typeof err === 'string'
                 ? err
                 : tr('BLE timeout', '蓝牙超时')
-          this.scheduleNextPoll(1500)
+          this.finishPoll(1500)
           this.showConnectionError(tr('Err: ', '错误：') + String(errStr).slice(0, 24))
         })
     },
@@ -877,6 +984,33 @@ Page(
       const w = this.state.widgets
       w.distTurn.setProperty(prop.TEXT, tr('Menghubungkan', '连接中'))
       w.street.setProperty(prop.TEXT, message)
+    },
+
+    updateRoadFooter(nav) {
+      const w = this.state.widgets
+      const speed = Math.round(nav.speedKmh || 0) + tr(' km/j', ' km/h')
+      const duration = formatEta(nav.etaSeconds)
+      const detail = nav.active
+        ? vehicleName(nav.vehicle || 'Nav') + ' • ' + duration + (nav.autoScreenOff === true ? ' • 🔋' : '')
+        : tr('Terhubung', '已连接')
+      // Compact mode may have only part of the HUD. Keep each readout independent.
+      const write = (control, text, color) => {
+        if (!control) return
+        try {
+          control.setProperty(prop.TEXT, text)
+          control.setProperty(prop.VISIBLE, true)
+          if (color !== undefined) control.setProperty(prop.COLOR, color)
+        } catch (error) {
+          console.log('Footer unavailable', String(error))
+        }
+      }
+      write(w.eta, nav.active ? formatDistance(nav.totalDistance) : '--', 0x00ff88)
+      write(w.totalDist, nav.active ? (nav.arrivalTime || duration) : '--', 0xffffff)
+      write(w.speed, speed, nav.overspeed ? 0xff3b30 : 0x00e5ff)
+      write(w.status, detail)
+      try {
+        if (w.elevCanvas) w.elevCanvas.setProperty(prop.VISIBLE, false)
+      } catch (error) {}
     },
 
     updateCompact(nav) {
@@ -888,8 +1022,7 @@ Page(
         nav.offRoute ? formatDistance(nav.offRouteDist) :
         nav.nextStreet === 'Heading back' ? tr('Kembali ke Start', '返回起点') :
         (nav.nextStreet || nav.streetName || tr('Ikuti rute', '沿路线行进')))
-      if (w.status) w.status.setProperty(prop.TEXT, tr('Terhubung', '已连接'))
-      if (nav.active) this.checkVibrationAlert(nav)
+      this.updateRoadFooter(nav)
       try {
         drawManeuverIcon(w.arrowCanvas, maneuver, Boolean(nav.trailMode))
       } catch (error) {
@@ -899,7 +1032,6 @@ Page(
 
     updateUI(nav) {
       const w = this.state.widgets
-      this.state.autoScreenOff = nav.autoScreenOff !== false
       const serverNorthUp = Boolean(nav.northUp)
       if (this.state.pendingNorthUp === -1) {
         this.state.northUpLocked = serverNorthUp
@@ -950,27 +1082,6 @@ Page(
         return
       }
 
-      // Smart Auto Screen-Off & Wake-on-Turn logic
-      const now = Date.now()
-      const wakeAlert = Boolean(nav.wakeAlert)
-      if (this.state.autoScreenOff) {
-        if (wakeAlert) {
-          if (this.state.isScreenSleeping) {
-            this.vibrateShort()
-          }
-          this.setSleepCurtain(false)
-        } else if (now - this.state.lastWakeActionMs > 12000) {
-          this.setSleepCurtain(true)
-        }
-      } else {
-        this.setSleepCurtain(false)
-        this.state.keepAwakeTicks++
-        if (this.state.keepAwakeTicks >= 40) {
-          this.state.keepAwakeTicks = 0
-          this.keepScreenAwake(60000)
-        }
-      }
-
       const isTrail = Boolean(nav.trailMode)
       const isHeadingBack = Boolean(nav.headingBack)
       const isOffRoute = Boolean(nav.offRoute)
@@ -988,10 +1099,6 @@ Page(
         w.distTurn.setProperty(prop.COLOR, 0xff3b30)
         w.street.setProperty(prop.TEXT, tr('Kembali ', '请返回 ') + (nav.offRouteDist || 0) + ' m')
         if (w.topDivider) w.topDivider.setProperty(prop.COLOR, 0xff3b30)
-        if (now - this.state.lastOverspeedVibMs > 15000) {
-          this.state.lastOverspeedVibMs = now
-          this.vibrateDouble()
-        }
       } else {
         w.distTurn.setProperty(prop.COLOR, 0xffffff)
         if (w.topDivider && !nav.overspeed) w.topDivider.setProperty(prop.COLOR, 0x38506e)
@@ -1043,17 +1150,12 @@ Page(
 
       // Bottom Floating Glass Pill: Unified Clean Telemetry + Subtle Elevation Graph behind text
       const hasElevGraph = Boolean(nav.hasElevation && nav.elevBins && nav.elevBins.length >= 4 && !this.state.preferRoadFooter)
-      w.eta.setProperty(prop.VISIBLE, true)
-      w.totalDist.setProperty(prop.VISIBLE, true)
-      w.speed.setProperty(prop.VISIBLE, true)
-      w.status.setProperty(prop.VISIBLE, true)
-
-      const distStr = formatDistance(nav.totalDistance)
-      const arrivalStr = nav.arrivalTime || formatEta(nav.etaSeconds)
-      const veh = vehicleName(nav.vehicle || 'Nav')
-      const bat = this.state.autoScreenOff ? ' • 🔋' : ''
-
       if (hasElevGraph) {
+        const distStr = formatDistance(nav.totalDistance)
+        const arrivalStr = nav.arrivalTime || formatEta(nav.etaSeconds)
+        w.eta.setProperty(prop.VISIBLE, true)
+        w.totalDist.setProperty(prop.VISIBLE, true)
+        w.speed.setProperty(prop.VISIBLE, true)
         w.elevCanvas.setProperty(prop.VISIBLE, true)
         w.status.setProperty(prop.VISIBLE, false)
         const elevKey = nav.elevBins.join(',')
@@ -1070,21 +1172,12 @@ Page(
         w.speed.setProperty(prop.COLOR, 0xff9100)
         w.speed.setProperty(prop.TEXT, elevTxt)
       } else {
-        w.elevCanvas.setProperty(prop.VISIBLE, false)
-        w.status.setProperty(prop.VISIBLE, true)
-        w.eta.setProperty(prop.COLOR, 0x00ff88)
-        w.eta.setProperty(prop.TEXT, distStr)
-        w.totalDist.setProperty(prop.COLOR, 0xffffff)
-        w.totalDist.setProperty(prop.TEXT, arrivalStr)
-        w.speed.setProperty(prop.COLOR, nav.overspeed ? 0xff3b30 : 0x00e5ff)
-        w.speed.setProperty(prop.TEXT, Math.round(nav.speedKmh || 0) + tr(' km/j', ' km/h'))
-        w.status.setProperty(prop.TEXT, veh + ' • ' + formatEta(nav.etaSeconds) + bat)
+        this.updateRoadFooter(nav)
       }
 
       if (!this.state.hasRealMap) {
         this.drawMiniMap(nav.routePoints || [])
       }
-      this.checkVibrationAlert(nav)
     },
 
     updateSpeedLimitUI(nav) {
@@ -1126,14 +1219,6 @@ Page(
         if (w.speed) w.speed.setProperty(prop.COLOR, speedColor)
         if (w.topDivider) w.topDivider.setProperty(prop.COLOR, divColor)
         if (w.bottomDivider) w.bottomDivider.setProperty(prop.COLOR, divColor)
-      }
-
-      if (overspeed) {
-        const now = Date.now()
-        if (now - this.state.lastOverspeedVibMs > 15000) {
-          this.state.lastOverspeedVibMs = now
-          this.vibrateDouble()
-        }
       }
     },
 
@@ -1187,40 +1272,93 @@ Page(
       } catch (e) {}
     },
 
-    vibrateDouble() {
-      this.vibrateShort()
-      setTimeout(() => {
-        if (!this.state.destroyed) {
-          this.vibrateShort()
+    // Called before either renderer, including the compact fallback on Balance.
+    updateScreenPolicy(nav) {
+      const state = this.state
+      if (!state.foreground || state.destroyed) return
+      const now = Date.now()
+      if (nav.active && nav.autoScreenOff !== true) {
+        this.setSleepCurtain(false)
+        if (!state.alwaysOn || now >= state.renewAt) {
+          this.keepScreenAwake(60000)
+          state.renewAt = now + 30000
         }
-      }, 320)
-    },
-
-    checkVibrationAlert(nav) {
-      if (!this.state.vibrator) return
-      const m = nav.maneuver || 'straight'
-      if (m === 'straight' || m === 'idle') return
-      const d = nav.distanceToTurn
-      const stepKey = m + '_' + (nav.nextStreet || '')
-
-      if (d <= 30 && this.state.lastAlertKey !== stepKey + '_30') {
-        this.state.lastAlertKey = stepKey + '_30'
+        state.alwaysOn = true
+        return
+      }
+      if (state.alwaysOn) {
+        state.alwaysOn = false
+        this.allowScreenOff()
+      }
+      if (!nav.active || now < state.alertUntil || nav.wakeAlert) {
         this.setSleepCurtain(false)
-        this.vibrateShort()
-      } else if (
-        d > 30 &&
-        d <= 120 &&
-        this.state.lastAlertKey !== stepKey + '_120' &&
-        this.state.lastAlertKey !== stepKey + '_30'
-      ) {
-        this.state.lastAlertKey = stepKey + '_120'
-        this.setSleepCurtain(false)
-        this.vibrateShort()
+      } else if (now - state.lastWakeActionMs > 12000) {
+        this.setSleepCurtain(true)
       }
     },
 
+    applyWatchControls(nav) {
+      const state = this.state
+      // Acknowledge only phone button presses. Normal polls never override a local zoom.
+      if (nav.phoneZoomId && nav.phoneZoomId !== state.phoneZoomId &&
+          nav.zoom >= 14 && nav.zoom <= 18) {
+        state.phoneZoomId = nav.phoneZoomId
+        state.zoom = nav.zoom
+      }
+      if (!state.foreground || !nav.active || nav.vibrationEnabled === false) {
+        if (nav.active) state.lastAlertKey = nav.watchAlert || state.lastAlertKey
+        else state.lastAlertKey = ''
+        this.cancelNavVibration()
+        return
+      }
+      const key = nav.watchAlert
+      if (!key || key === state.lastAlertKey) return
+      const kind = key.split(':')[0]
+      if (kind !== 'turn' && kind !== 'off' && kind !== 'arrive') return
+      state.lastAlertKey = key
+      state.alertUntil = Date.now() + 10000
+      this.setSleepCurtain(false)
+      if (!state.alwaysOn) this.keepScreenAwake(10000)
+      this.cancelNavVibration()
+      if (!state.vibrator) return
+
+      // Zepp provides fixed-strength long scenes. Vary their duration instead.
+      const level = nav.vibrationStrength === 1 ? 0 : nav.vibrationStrength === 2 ? 1 : 2
+      const longMs = [400, 650, 1000][level]
+      const durations = kind === 'arrive' ? [longMs, 120, longMs] :
+        kind === 'off' ? [longMs, longMs] : [longMs]
+      const pulse = index => {
+        if (state.destroyed || index >= durations.length) return
+        try {
+          const mode = durations[index] === longMs ? VIBRATOR_SCENE_DURATION_LONG :
+            [VIBRATOR_SCENE_SHORT_LIGHT, VIBRATOR_SCENE_SHORT_MIDDLE, VIBRATOR_SCENE_SHORT_STRONG][level]
+          state.vibrator.start({ mode })
+          state.alertTimer = setTimeout(() => {
+            state.alertTimer = null
+            if (state.destroyed) return
+            try { state.vibrator.stop() } catch (error) {}
+            if (index + 1 < durations.length) {
+              state.alertTimer = setTimeout(() => pulse(index + 1), 280)
+            }
+          }, durations[index])
+        } catch (error) {
+          state.alertTimer = null
+        }
+      }
+      pulse(0)
+    },
+
+    cancelNavVibration() {
+      if (this.state.alertTimer === null) return
+      clearTimeout(this.state.alertTimer)
+      this.state.alertTimer = null
+      try { this.state.vibrator.stop() } catch (error) {}
+    },
+
     onDestroy() {
+      this.cancelNavVibration()
       this.state.destroyed = true
+      this.unbindZoomInputs()
       if (this.state.pollTimer) {
         clearTimeout(this.state.pollTimer)
         this.state.pollTimer = null

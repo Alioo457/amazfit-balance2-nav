@@ -135,7 +135,7 @@ object SavedPlacesManager {
     }
 
     /** Battery-saver mode: watch dims/turns screen off on straight stretches and wakes on turn alerts. */
-    fun isAutoScreenOffEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_AUTO_SCREEN_OFF, true)
+    fun isAutoScreenOffEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_AUTO_SCREEN_OFF, false)
 
     fun setAutoScreenOffEnabled(ctx: Context, enabled: Boolean) {
         prefs(ctx).edit().putBoolean(KEY_AUTO_SCREEN_OFF, enabled).apply()

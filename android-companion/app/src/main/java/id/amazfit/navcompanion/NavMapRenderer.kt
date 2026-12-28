@@ -192,7 +192,14 @@ object NavMapRenderer {
                     if (file != null) {
                         try {
                             file.parentFile?.mkdirs()
-                            file.writeBytes(bytes)
+                            // Phone and watch may read this tile while another worker saves it.
+                            val tmp = File.createTempFile("tile-", ".tmp", file.parentFile)
+                            try {
+                                tmp.writeBytes(bytes)
+                                tmp.renameTo(file)
+                            } finally {
+                                tmp.delete()
+                            }
                         } catch (_: Exception) {
                         }
                     }
@@ -209,7 +216,12 @@ object NavMapRenderer {
         }
     }
 
-    private fun fetchTileBitmap(z: Int, x: Int, y: Int): Bitmap? {
+    data class Tile(val z: Int, val x: Int, val y: Int)
+
+    internal fun loadTile(tile: Tile): Boolean =
+        fetchTileBitmap(tile.z, tile.x, tile.y, allowNetwork = true) != null
+
+    private fun fetchTileBitmap(z: Int, x: Int, y: Int, allowNetwork: Boolean): Bitmap? {
         val maxTile = 1 shl z
         if (y < 0 || y >= maxTile) return null
         val wrappedX = ((x % maxTile) + maxTile) % maxTile
@@ -219,7 +231,7 @@ object NavMapRenderer {
             tileCache.get(key)?.let { return it }
         }
 
-        val bytes = getOrFetchTileBytes(z, wrappedX, y, allowNetwork = true) ?: return null
+        val bytes = getOrFetchTileBytes(z, wrappedX, y, allowNetwork = allowNetwork) ?: return null
         val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
         synchronized(tileCache) { tileCache.put(key, bmp) }
         return bmp
@@ -330,7 +342,8 @@ object NavMapRenderer {
         waypoints: List<RouteWaypoint>? = null,
         trailMode: Boolean = false,
         northUpLocked: Boolean = false,
-        perspective3D: Boolean = true
+        perspective3D: Boolean = true,
+        missing: MutableSet<Tile>
     ): ByteArray? {
         var flatBmp: Bitmap? = null
         var outBmp: Bitmap? = null
@@ -360,16 +373,27 @@ object NavMapRenderer {
             val tilePaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
                 if (darkMode) colorFilter = createDarkMapColorFilter()
             }
+            // Cache reads only. Do not hold up the position marker or route on network I/O.
+            val pending = mutableListOf<Pair<Tile, Double>>()
+            val clip = flatCanvas.clipBounds
             for (dx in -tileRange..tileRange) {
                 for (dy in -tileRange..tileRange) {
                     val tx = centerTileX + dx
                     val ty = centerTileY + dy
-                    val tile = fetchTileBitmap(z, tx, ty) ?: continue
                     val drawX = (tx * TILE_SIZE - userWorldX).toFloat() + cx
                     val drawY = (ty * TILE_SIZE - userWorldY).toFloat() + cy
-                    flatCanvas.drawBitmap(tile, drawX, drawY, tilePaint)
+                    if (drawX >= clip.right || drawY >= clip.bottom ||
+                        drawX + TILE_SIZE < clip.left || drawY + TILE_SIZE < clip.top) continue
+                    val tile = fetchTileBitmap(z, tx, ty, allowNetwork = false)
+                    if (tile != null) {
+                        flatCanvas.drawBitmap(tile, drawX, drawY, tilePaint)
+                    } else if (ty in 0 until (1 shl z)) {
+                        val distance = hypot(tx + 0.5 - userWorldX / TILE_SIZE, ty + 0.5 - userWorldY / TILE_SIZE)
+                        pending.add(Tile(z, tx, ty) to distance)
+                    }
                 }
             }
+            pending.sortedBy { it.second }.forEach { missing.add(it.first) }
 
             if (!route.isNullOrEmpty() && route.size >= 2) {
                 val path = Path()

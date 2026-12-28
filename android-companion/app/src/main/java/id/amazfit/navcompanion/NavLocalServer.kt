@@ -21,20 +21,39 @@ object NavLocalServer {
     private val lastRequestMs = AtomicLong(0L)
     private val mapSeq = AtomicInteger(0)
     private val currentMapPng = AtomicReference<ByteArray?>(null)
-    @Volatile var onZoomRequested: ((Int) -> Unit)? = null
+    @Volatile var onZoomRequested: ((Int, Long) -> Unit)? = null
     @Volatile var onCompassLockRequested: ((Boolean?) -> Unit)? = null
 
     private val currentJson = AtomicReference(
-        """{"active":false,"maneuver":"straight","distanceToTurn":0,"turnProgress":0,"totalDistance":0,"etaSeconds":0,"speedKmh":0,"paceText":"--:--","speedLimit":0,"overspeed":false,"streetName":"","nextStreet":"","vehicle":"Motor","arrivalTime":"","zoom":16,"heading":0,"northUp":false,"trailMode":false,"headingBack":false,"offRoute":false,"offRouteDist":0,"autoScreenOff":true,"wakeAlert":false,"nextWpName":"","nextWpDist":0,"nextWpClimb":0,"climbAhead":0,"descentAhead":0,"hasElevation":false,"elevBins":[],"mapSeq":0,"routePoints":[]}"""
+        """{"active":false,"maneuver":"straight","distanceToTurn":0,"turnProgress":0,"totalDistance":0,"etaSeconds":0,"speedKmh":0,"paceText":"--:--","speedLimit":0,"overspeed":false,"streetName":"","nextStreet":"","vehicle":"Motor","arrivalTime":"","zoom":16,"heading":0,"northUp":false,"trailMode":false,"headingBack":false,"offRoute":false,"offRouteDist":0,"autoScreenOff":false,"wakeAlert":false,"nextWpName":"","nextWpDist":0,"nextWpClimb":0,"climbAhead":0,"descentAhead":0,"hasElevation":false,"elevBins":[],"mapSeq":0,"routePoints":[]}"""
     )
 
-    fun updatePayload(json: String) {
-        currentJson.set(json)
+    @Synchronized fun updatePayload(json: String) {
+        currentJson.set(withMapSeq(json))
     }
 
-    fun updateMapPng(pngBytes: ByteArray): Int {
+    private fun withMapSeq(json: String): String {
+        val payload = org.json.JSONObject(json)
+        val seq = mapSeq.get()
+        return if (payload.optInt("mapSeq", -1) == seq) json
+            else payload.put("mapSeq", seq).toString()
+    }
+
+    // Rerouting returns before the next normal payload can be published.
+    @Synchronized fun updateWatchAlert(alert: String) {
+        val previous = currentJson.get()
+        val payload = org.json.JSONObject(previous)
+        if (payload.optBoolean("active")) {
+            currentJson.compareAndSet(previous, payload.put("watchAlert", alert).toString())
+        }
+    }
+
+    @Synchronized fun updateMapPng(pngBytes: ByteArray): Boolean {
+        if (pngBytes.contentEquals(currentMapPng.get())) return false
         currentMapPng.set(pngBytes)
-        return mapSeq.incrementAndGet()
+        mapSeq.incrementAndGet()
+        currentJson.set(withMapSeq(currentJson.get()))
+        return true
     }
 
     fun getMapSeq(): Int = mapSeq.get()
@@ -103,7 +122,9 @@ object NavLocalServer {
                                         if (path.contains("zoom=")) {
                                             val zStr = path.substringAfter("zoom=").substringBefore("&")
                                             zStr.toIntOrNull()?.let { z ->
-                                                if (z in 14..18) onZoomRequested?.invoke(z)
+                                                val seenId = path.substringAfter("phoneZoomId=", "")
+                                                    .substringBefore("&").toLongOrNull() ?: 0L
+                                                if (z in 14..18) onZoomRequested?.invoke(z, seenId)
                                             }
                                         }
                                         if (path.contains("northUp=")) {

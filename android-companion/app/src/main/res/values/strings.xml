@@ -56,4 +56,6 @@
     <string name="ui_68_km_j">68 km/j</string>
     <string name="ui_share_action">✨ Studio Share 3D</string>
     <string name="ui_save_gpx">💾 GPX</string>
+    <string name="zoom_watch_in">Perbesar peta jam</string>
+    <string name="zoom_watch_out">Perkecil peta jam</string>
 </resources>
