@@ -9,7 +9,7 @@ import org.osmdroid.util.MapTileIndex
 
 /**
  * Direct in-process osmdroid tile provider backed by NavMapRenderer's shared disk cache
- * (filesDir/offline_tiles) + 4-mirror HTTPS fallback (OSM -> Carto Voyager -> OSM DE -> ArcGIS).
+ * (filesDir/offline_tiles) + HTTPS fallback (OSM -> OSM DE -> ArcGIS).
  *
  * Eliminates HTTP 127.0.0.1 loopback, SqlTileWriter Scoped Storage issues, and VPN/proxy interference,
  * and works seamlessly offline (including Airplane Mode) since getUsesDataConnection() is false.

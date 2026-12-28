@@ -18,6 +18,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -36,7 +37,10 @@ object NavMapRenderer {
     private val cancelDownload = AtomicBoolean(false)
     private val networkPermits = Semaphore(6, true)
     private val osmBlockedUntilMs = AtomicLong(0L)
-    private val cartoHosts = arrayOf("a", "b", "c", "d")
+    // CARTO returned HTTP 200 with this 256x256 PNG in place of a map.
+    // Invalidate only that placeholder as old shared cache entries are read.
+    private const val CARTO_NOTICE_SHA256 =
+        "69be4aecf9f814ba45d585801a5aa41e79b16fc88eafec5b1954a9f06a69e6be"
     private val loadedTilesCount = AtomicInteger(0)
     @Volatile private var lastFetchError: String = ""
 
@@ -59,6 +63,10 @@ object NavMapRenderer {
         val isJpeg = bytes[0] == 0xFF.toByte() &&
             bytes[1] == 0xD8.toByte() &&
             bytes[2] == 0xFF.toByte()
+        if (isPng && bytes.size == 2049) {
+            val hash = MessageDigest.getInstance("SHA-256").digest(bytes)
+            if (java.math.BigInteger(1, hash).toString(16) == CARTO_NOTICE_SHA256) return false
+        }
         return isPng || isJpeg
     }
 
@@ -130,6 +138,9 @@ object NavMapRenderer {
                 null
             }
         } catch (e: Exception) {
+            if (isPrimaryOsm && (e is java.net.SocketTimeoutException || e is java.net.UnknownHostException)) {
+                osmBlockedUntilMs.set(System.currentTimeMillis() + 60_000L)
+            }
             lastFetchError = e.javaClass.simpleName + ": " + (e.message?.take(40) ?: "")
             null
         } finally {
@@ -138,7 +149,7 @@ object NavMapRenderer {
     }
 
     /**
-     * Reads tile bytes from persistent disk cache first; if missing, fetches from 4 public mirrors and caches on disk.
+     * Reads tile bytes from persistent disk cache first; if missing, fetches from available providers and caches on disk.
      * Shared directly in-process by BOTH the phone map (SharedTileModuleProvider) and the Watch map renderer!
      */
     fun getOrFetchTileBytes(z: Int, x: Int, y: Int, allowNetwork: Boolean = true): ByteArray? {
@@ -161,13 +172,11 @@ object NavMapRenderer {
 
         if (!allowNetwork) return null
 
-        val cartoSub = cartoHosts[(wrappedX + y) and 3]
         val now = System.currentTimeMillis()
         val candidates = mutableListOf<Pair<String, Boolean>>()
         if (now >= osmBlockedUntilMs.get()) {
             candidates.add("https://tile.openstreetmap.org/$z/$wrappedX/$y.png" to true)
         }
-        candidates.add("https://$cartoSub.basemaps.cartocdn.com/rastertiles/voyager/$z/$wrappedX/$y.png" to false)
         candidates.add("https://tile.openstreetmap.de/$z/$wrappedX/$y.png" to false)
         candidates.add("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/$z/$y/$wrappedX" to false)
 
@@ -176,6 +185,8 @@ object NavMapRenderer {
             networkPermits.acquire()
             acquired = true
             for ((urlStr, isOsm) in candidates) {
+                // Queued requests may have acquired their permit after a timeout.
+                if (isOsm && System.currentTimeMillis() < osmBlockedUntilMs.get()) continue
                 val bytes = fetchTileFromUrl(urlStr, isOsm)
                 if (bytes != null) {
                     if (file != null) {

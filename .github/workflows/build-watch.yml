@@ -1,11 +1,6 @@
 name: Build Zepp OS Watch Packages & QR
 
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - 'watch-zepp/**'
-      - '.github/workflows/build-watch.yml'
   workflow_dispatch:
 
 permissions:

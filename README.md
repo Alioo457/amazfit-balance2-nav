@@ -1,11 +1,13 @@
+[Android 版本发布与签名说明](docs/android-release-zh.md)
+
 <div align="center">
   <img src="watch-zepp/assets/balance-2/icon.png" alt="Amazfit & Huawei Nav Logo" width="120" />
   <h1>Amazfit &amp; Huawei Watch Nav (v5.0)</h1>
   <p><strong>Aplikasi Navigasi All-in-One: Touring Motor Multi-Stop, Bersepeda ClimbPro, Hiking GPX, POI SPBU/Masjid, Cuaca Tujuan, Kompas Lock, Off-Route Alert &amp; Auto Screen-Off — 100% Gratis (Rp 0) untuk Semua Amazfit Zepp OS 3.0+ &amp; Huawei Watch</strong></p>
 
   <p>
-    <a href="https://github.com/just-era/amazfit-balance2-nav/raw/builds/dist/amazfit-balance2-nav.apk">
-      <img src="https://img.shields.io/badge/Download-APK%20v5.0-00E676?style=for-the-badge&logo=android&logoColor=0B0F14" alt="Download APK v5.0" />
+    <a href="https://github.com/Alioo457/amazfit-balance2-nav/releases/latest/download/amazfit-balance2-nav.apk">
+      <img src="https://img.shields.io/badge/Download-APK%20Release-00E676?style=for-the-badge&logo=android&logoColor=0B0F14" alt="Download APK v5.0" />
     </a>
     <img src="https://img.shields.io/badge/Biaya-100%25%20Gratis%20(No%20API%20Key)-00E5FF?style=for-the-badge" alt="100% Free" />
     <img src="https://img.shields.io/badge/Amazfit-28%20Model%20Zepp%20OS%203.0%2B-1A73E8?style=for-the-badge" alt="Zepp OS 3.0+" />
@@ -88,8 +90,8 @@ amazfit-balance2-nav/
 ├── docs/
 │   └── HUAWEI_SETUP.md              # Panduan lengkap AppGallery Connect, Wear Engine & DevEco Studio (Bahasa Indonesia)
 └── .github/workflows/
-    ├── build-apk.yml                # GitHub Actions CI: build APK otomatis ke branch builds
-    └── build-watch.yml              # GitHub Actions CI: build 28 .zpk + QR otomatis ke branch watch-builds
+    ├── build-apk.yml                # GitHub Actions CI: APK ke Releases saat tag versi dibuat
+    └── build-watch.yml              # GitHub Actions CI: build 28 .zpk + QR manual ke branch watch-builds
 ```
 
 ---
@@ -99,7 +101,7 @@ amazfit-balance2-nav/
 ### 1. Install Aplikasi Android di HP
 Cara paling cepat (tanpa Android Studio):
 1. Unduh file APK terbaru:
-   👉 **[Download amazfit-balance2-nav.apk (v3.0)](https://github.com/just-era/amazfit-balance2-nav/raw/builds/dist/amazfit-balance2-nav.apk)**
+   👉 **[Download amazfit-balance2-nav.apk (Release)](https://github.com/Alioo457/amazfit-balance2-nav/releases/latest/download/amazfit-balance2-nav.apk)**
 2. Install APK di HP Android Anda (izinkan *Install from unknown sources* jika diminta).
 3. Buka **Amazfit Nav** dan berikan izin **Lokasi (GPS)** serta **Notifikasi**.
 4. *(Disarankan)* Matikan **Battery Optimization** untuk **Zepp** (atau **Huawei Health**) dan **Amazfit Nav** agar navigasi tidak berhenti saat layar HP dikunci.
