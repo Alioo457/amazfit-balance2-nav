@@ -23,3 +23,4 @@ git push origin refs/tags/v5.2.5
 不要提前创建同名 Release。标签由小写 v 和三段十进制数字组成，不带前导零。主版本从 1 开始，次版本和修订号范围均为 0–999。versionCode 等于主版本 × 1000000 + 次版本 × 1000 + 修订号，最大 2100000000。v5.2.5 对应 5002005。升级时保持签名、包名一致并递增版本号。本地普通 debug 构建仍使用原版本号，不能直接覆盖安装较高版本的发布包。
 
 在 Actions → Publish signed Android APK 查看日志。成功后 Releases 会出现 APK 和 SHA-256 文件。用 Get-FileHash .\amazfit-balance2-nav.apk -Algorithm SHA256 对比下载结果。若因网络中断且尚未创建 Release，可在 Actions 重跑失败任务。已有同名 Release 时工作流不会覆盖，先核对已有附件。
+若推送标签后没有运行记录，可在 Actions → Publish signed Android APK → Run workflow 选择 main 并输入已有标签，例如 v5.2.5。重试会检出标签对应的代码，已有 Release 保持原样。
