@@ -20,7 +20,10 @@ object NavLocalServer {
     private var serverSocket: ServerSocket? = null
     private val lastRequestMs = AtomicLong(0L)
     private val mapSeq = AtomicInteger(0)
-    private val currentMapPng = AtomicReference<ByteArray?>(null)
+    // Keep image bytes and the view they actually depict together. The requested
+    // zoom/heading in the telemetry can already be ahead of the renderer.
+    private class Frame(val png: ByteArray, val zoom: Int, val north: Boolean, val heading: Double)
+    private val currentFrame = AtomicReference<Frame?>(null)
     @Volatile var onZoomRequested: ((Int, Long) -> Unit)? = null
     @Volatile var onCompassLockRequested: ((Boolean?) -> Unit)? = null
 
@@ -34,9 +37,12 @@ object NavLocalServer {
 
     private fun withMapSeq(json: String): String {
         val payload = org.json.JSONObject(json)
-        val seq = mapSeq.get()
-        return if (payload.optInt("mapSeq", -1) == seq) json
-            else payload.put("mapSeq", seq).toString()
+        currentFrame.get()?.let {
+            payload.put("mapZoom", it.zoom)
+            payload.put("mapNorthUp", it.north)
+            payload.put("mapHeading", it.heading)
+        }
+        return payload.put("mapSeq", mapSeq.get()).toString()
     }
 
     // Rerouting returns before the next normal payload can be published.
@@ -48,9 +54,15 @@ object NavLocalServer {
         }
     }
 
-    @Synchronized fun updateMapPng(pngBytes: ByteArray): Boolean {
-        if (pngBytes.contentEquals(currentMapPng.get())) return false
-        currentMapPng.set(pngBytes)
+    @Synchronized fun updateMapPng(pngBytes: ByteArray, zoom: Int, north: Boolean, heading: Double): Boolean {
+        val old = currentFrame.get()
+        val changed = !pngBytes.contentEquals(old?.png)
+        currentFrame.set(Frame(pngBytes, zoom, north, heading))
+        if (!changed) {
+            // Even identical pixels (e.g. missing tiles) can represent a new zoom.
+            currentJson.set(withMapSeq(currentJson.get()))
+            return false
+        }
         mapSeq.incrementAndGet()
         currentJson.set(withMapSeq(currentJson.get()))
         return true
@@ -113,7 +125,17 @@ object NavLocalServer {
                                     // Rendered watch map PNG endpoint
                                     path.startsWith("/map.png") -> {
                                         lastRequestMs.set(System.currentTimeMillis())
-                                        writeBinaryResponse(out, currentMapPng.get(), "image/png")
+                                        // Never label a newer bitmap with the sequence of an earlier /nav response.
+                                        val query = path.substringAfter("?", "").split("&")
+                                        val requested = query.firstOrNull { it.startsWith("seq=") }
+                                            ?.substringAfter("=")?.toIntOrNull()
+                                        val png = synchronized(this@NavLocalServer) {
+                                            if (requested == null || requested == mapSeq.get()) currentFrame.get()?.png
+                                            else null
+                                        }
+                                        val compact = query.contains("size=240")
+                                        val bytes = if (compact && png != null) NavMapRenderer.compactMap(png) else png
+                                        writeBinaryResponse(out, bytes, "image/png")
                                     }
 
                                     // Watch telemetry JSON endpoint

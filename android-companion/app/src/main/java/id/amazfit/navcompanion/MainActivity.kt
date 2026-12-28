@@ -246,9 +246,16 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
     private var searchRequestSeq = 0
     private var pendingSearchRunnable: Runnable? = null
 
+    private var phoneVisible = false
+    private var mapNeedsCenter = false
+    private var pendingNavUi: (() -> Unit)? = null
+    private var lastFix: Location? = null
+    private val powerManager by lazy { getSystemService(android.os.PowerManager::class.java) }
     private val uiHandler = Handler(Looper.getMainLooper())
-    private val watchMaps = WatchMapPipeline(uiHandler) { png ->
-        if (NavLocalServer.updateMapPng(png) && SavedPlacesManager.isHuaweiEnabled(this)) {
+    private val watchMaps = WatchMapPipeline(uiHandler, ::watchMapInterval, {
+        phoneVisible || NavLocalServer.isWatchConnected() || SavedPlacesManager.isHuaweiEnabled(this)
+    }) { png, frame ->
+        if (NavLocalServer.updateMapPng(png, frame.zoom, frame.north, frame.heading) && SavedPlacesManager.isHuaweiEnabled(this)) {
             thread(isDaemon = true, name = "HuaweiMapSend") {
                 HuaweiWearBridge.sendMapPng(this, png)
             }
@@ -293,6 +300,8 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         NavLocalServer.onZoomRequested = { zoom, seenId ->
             runOnUiThread {
                 if (phoneZoomId == 0L || seenId == phoneZoomId) handleWatchZoom(zoom)
+                // Zepp sends its zoom with every poll, including the first after reconnect.
+                watchMaps.resumeIfNeeded()
             }
         }
         NavLocalServer.onCompassLockRequested = handleWatchToggleCompass
@@ -331,7 +340,6 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         tts = TextToSpeech(this, this)
 
         requestPermissionsAndStart()
-        uiHandler.post(statusTicker)
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
@@ -1848,6 +1856,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             finalizeTripAndOpenReportIfEligible(minDistMeters = 150.0, minPoints = 5)
         }
         isNavigating = false
+        pendingNavUi = null
         activeRoute = null
         activeDestination = null
         activeDestLabel = ""
@@ -1893,6 +1902,17 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
     }
 
     override fun onLocationChanged(location: Location) {
+        // GPS, fused and passive providers can deliver a copy of the same fix.
+        // Keep corrections and any changes to accuracy, altitude, speed or course.
+        val previous = lastFix
+        if (previous != null && location.elapsedRealtimeNanos > 0L &&
+            previous.elapsedRealtimeNanos == location.elapsedRealtimeNanos &&
+            previous.latitude == location.latitude && previous.longitude == location.longitude &&
+            previous.hasAccuracy() == location.hasAccuracy() && previous.accuracy == location.accuracy &&
+            previous.hasSpeed() == location.hasSpeed() && previous.speed == location.speed &&
+            previous.hasBearing() == location.hasBearing() && previous.bearing == location.bearing &&
+            previous.hasAltitude() == location.hasAltitude() && previous.altitude == location.altitude) return
+        lastFix = location
         TripRecorder.onLocation(location)
         val firstFix = !hasLocationFix
         hasLocationFix = true
@@ -1905,17 +1925,21 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             hasValidBearing = true
         }
 
-        userMarker?.position = currentLocation
-        if (firstFix || isNavigating) {
-            mapView.controller.animateTo(currentLocation)
+        if (phoneVisible) {
+            userMarker?.position = currentLocation
+            if (firstFix || isNavigating) {
+                mapView.controller.animateTo(currentLocation)
+            }
+            if (firstFix && !isNavigating && previewDest == null) {
+                mapView.controller.setZoom(16.5)
+            }
+            mapView.invalidate()
+        } else if (firstFix || isNavigating) {
+            mapNeedsCenter = true
         }
-        if (firstFix && !isNavigating && previewDest == null) {
-            mapView.controller.setZoom(16.5)
-        }
-        mapView.invalidate()
 
         pushPayload(active = isNavigating, forceMapRender = firstFix)
-        refreshStatusLabels()
+        if (phoneVisible) refreshStatusLabels()
     }
 
     private fun computeSpeedLimitKmh(route: RouteResult, currentStep: NavStep): Int {
@@ -2141,7 +2165,8 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         val miniMapPoints = OsmRouter.projectNearbyRoutePoints(
             userPos = currentLocation,
             headingDeg = effectiveHeading,
-            route = route.geometry
+            route = route.geometry,
+            closestIdx = closestIdx
         )
 
         val json = JSONObject().apply {
@@ -2191,7 +2216,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
         }
         handleTurnAlerts(nextStep, distToTurn, remainingDist, arrivalStr, elevInfo, nextWp)
 
-        runOnUiThread {
+        val updateNavUi = {
             tvNavArrow.text = maneuverGlyph(maneuver)
             tvNavDistance.text = when {
                 isOffRoute -> localized("⚠️ Keluar Jalur", "⚠️ 偏离路线")
@@ -2231,6 +2256,10 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             tvActiveMeta.setTextColor(
                 if (overspeed) Color.parseColor("#FF5252") else Color.parseColor("#9FB3C8")
             )
+        }
+        runOnUiThread {
+            if (activeRoute !== route || !isNavigating) return@runOnUiThread
+            if (phoneVisible) updateNavUi() else pendingNavUi = updateNavUi
         }
     }
 
@@ -2421,6 +2450,18 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
                 }
             }
             ttsReady = false
+        }
+    }
+
+    // Only throttle routine bitmaps under thermal pressure. Commands, heading,
+    // location tracking, voice and turn alerts keep their normal cadence.
+    private fun watchMapInterval(): Long {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return 1000L
+        val status = runCatching { powerManager?.currentThermalStatus }.getOrNull() ?: return 1000L
+        return when {
+            status >= android.os.PowerManager.THERMAL_STATUS_SEVERE -> 4000L
+            status >= android.os.PowerManager.THERMAL_STATUS_MODERATE -> 2000L
+            else -> 1000L
         }
     }
 
@@ -2775,11 +2816,7 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
             compassHeadingDeg = (compassHeadingDeg + delta * 0.18 + 360.0) % 360.0
         }
 
-        if (isNavigating && !northUpLocked && currentSpeedMs < 1.5f) {
-            mapView.mapOrientation = -compassHeadingDeg.toFloat()
-        } else if (northUpLocked && mapView.mapOrientation != 0f) {
-            mapView.mapOrientation = 0f
-        }
+        if (phoneVisible) updatePhoneOrientation()
 
         val now = System.currentTimeMillis()
         if (isNavigating && currentSpeedMs < 1.5f && (now - lastCompassPushMs) >= 1200L) {
@@ -2789,6 +2826,36 @@ class MainActivity : AppCompatActivity(), LocationListener, SensorEventListener,
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+
+    private fun updatePhoneOrientation() {
+        if (isNavigating && !northUpLocked && currentSpeedMs < 1.5f && hasCompassHeading) {
+            mapView.mapOrientation = -compassHeadingDeg.toFloat()
+        } else if (northUpLocked && mapView.mapOrientation != 0f) {
+            mapView.mapOrientation = 0f
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        phoneVisible = true
+        watchMaps.resumeIfNeeded()
+        uiHandler.post(statusTicker)
+        userMarker?.position = currentLocation
+        if (mapNeedsCenter) {
+            mapView.controller.setCenter(currentLocation)
+            if (!isNavigating && previewDest == null) mapView.controller.setZoom(16.5)
+            mapNeedsCenter = false
+        }
+        updatePhoneOrientation()
+        pendingNavUi?.invoke()
+        pendingNavUi = null
+    }
+
+    override fun onStop() {
+        phoneVisible = false
+        uiHandler.removeCallbacks(statusTicker)
+        super.onStop()
+    }
 
     override fun onResume() {
         super.onResume()

@@ -599,6 +599,7 @@ object OsmRouter {
         userPos: GeoPoint,
         headingDeg: Double,
         route: List<GeoPoint>,
+        closestIdx: Int,
         metersRadius: Double = 250.0,
         canvasScalePxPerMeter: Double = 0.45,
         maxPoints: Int = 18
@@ -606,7 +607,6 @@ object OsmRouter {
         val result = JSONArray()
         if (route.isEmpty()) return result
 
-        val (closestIdx, _) = findClosestPoint(userPos, route)
         val rad = Math.toRadians(headingDeg)
         val cosH = cos(rad)
         val sinH = sin(rad)

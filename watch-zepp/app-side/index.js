@@ -4,18 +4,30 @@ const LOCAL_NAV_URL = 'http://127.0.0.1:8765/nav'
 const LOCAL_MAP_URL = 'http://127.0.0.1:8765/map.png'
 
 let transfer = null
-let pendingSeq = 0
+let pending = null
 let lastSeq = 0
 let sentSeq = 0
 let sentAt = 0
 let epoch = 0
 let mapSlot = 0
 let requestId = 0
+let compact = false
+
+function angleGap(a, b) {
+  return Math.abs((a - b + 540) % 360 - 180)
+}
+
+function wrongView(frame, zoom, north, heading) {
+  return frame.mapZoom !== undefined &&
+    (frame.mapZoom !== zoom || frame.mapNorthUp !== north ||
+      (typeof heading === 'number' && angleGap(frame.mapHeading, heading) >= 25))
+}
 
 function resetStream() {
   transfer = null
-  pendingSeq = 0
+  pending = null
   lastSeq = 0
+  compact = false
   sentSeq = 0
   epoch = Math.max(epoch + 1, Date.now())
 }
@@ -66,27 +78,10 @@ AppSideService(
           return
         }
 
-        const seq = Number(body.mapSeq) || 0
-        // A restarted Android service begins counting from zero again.
-        if (seq < lastSeq) resetStream()
-        lastSeq = seq
-        const sameStream = watchEpoch === epoch
-        // The vector fallback is unused once a bitmap has been displayed.
-        if (watchMapSeq > 0 && sameStream && body.routePoints) body.routePoints = []
+        // Reply to the watch immediately. Any follow-ups run over phone loopback only.
+        if (watchMapSeq > 0 && watchEpoch === epoch && body.mapSeq >= lastSeq && body.routePoints) body.routePoints = []
         res(null, { ok: true, data: body })
-
-        const now = Date.now()
-        if (transfer && now - transfer.started >= 12000) {
-          transfer = null
-          pendingSeq = 0
-        }
-        if (!seq || (sameStream && watchMapSeq >= seq)) return
-        if (transfer) {
-          if (seq > transfer.seq) pendingSeq = seq
-          return
-        }
-        // Allow an acknowledgement to arrive before retrying a delivered file.
-        if (seq !== sentSeq || now - sentAt >= 3000) this.pushMapToWatch(seq)
+        this.offerMap(body, { current, zoom, northUp, phoneZoomId, watchEpoch, watchMapSeq }, 0)
       } catch (err) {
         if (current !== requestId) return
         const msg = err && err.message ? err.message : String(err)
@@ -97,8 +92,53 @@ AppSideService(
       }
     },
 
-    pushMapToWatch(seq) {
-      const job = { seq, started: Date.now() }
+    offerMap(body, req, attempt) {
+      const seq = Number(body.mapSeq) || 0
+      if (seq < lastSeq) resetStream()
+      lastSeq = seq
+      const now = Date.now()
+      if (transfer && now - transfer.started >= 12000) {
+        transfer = null
+        pending = null
+      }
+
+      // The HTTP response can precede the UI thread applying a watch command.
+      // An unacknowledged phone button press takes priority over the watch zoom.
+      const phoneOverride = body.phoneZoomId && body.phoneZoomId !== req.phoneZoomId
+      const zoom = phoneOverride ? body.zoom : req.zoom
+      const north = req.northUp === -1 ? body.northUp : req.northUp === 1
+      // Idle mode does not render heading updates. Do not block an idle zoom.
+      const heading = body.active ? body.heading : undefined
+      const stale = wrongView(body, zoom, north, heading)
+      if (transfer && wrongView(transfer.frame, zoom, north, heading)) {
+        transfer.obsolete = true
+      }
+      if (stale) {
+        pending = null
+        // Bound retries so a failed renderer cannot monopolise the side service.
+        if (attempt < 3) {
+          setTimeout(async () => {
+            if (req.current !== requestId) return
+            try {
+              const result = await fetch({ url: LOCAL_NAV_URL, method: 'GET' })
+              if (req.current !== requestId || result.status >= 400) return
+              const next = typeof result.body === 'string' ? JSON.parse(result.body) : result.body
+              if (next) this.offerMap(next, req, attempt + 1)
+            } catch (err) { /* Normal polling will retry. */ }
+          }, 100)
+        }
+        return
+      }
+      if (!seq || (req.watchEpoch === epoch && req.watchMapSeq >= seq)) return
+      if (transfer) {
+        if (seq > transfer.seq) pending = { seq, frame: body }
+        return
+      }
+      if (seq !== sentSeq || now - sentAt >= 3000) this.pushMapToWatch(seq, body)
+    },
+
+    pushMapToWatch(seq, frame) {
+      const job = { seq, frame, started: Date.now() }
       transfer = job
       const finish = (success) => {
         if (transfer !== job) return
@@ -107,9 +147,9 @@ AppSideService(
           sentAt = Date.now()
         }
         transfer = null
-        const next = pendingSeq
-        pendingSeq = 0
-        if (next > seq) this.pushMapToWatch(next)
+        const next = pending
+        pending = null
+        if (next && next.seq > seq) this.pushMapToWatch(next.seq, next.frame)
       }
       mapSlot = (mapSlot + 1) % 2
       const rawName = 'navmap_' + mapSlot + '.png'
@@ -118,7 +158,8 @@ AppSideService(
 
       let task
       try {
-        task = this.download(LOCAL_MAP_URL + '?v=' + seq, {
+        const query = frame.mapZoom === undefined ? '?v=' + seq : '?seq=' + seq
+        task = this.download(LOCAL_MAP_URL + query + (compact ? '&size=240' : ''), {
           filePath: rawName,
           timeout: 5000
         })
@@ -129,15 +170,24 @@ AppSideService(
       task.onSuccess = async () => {
         if (transfer !== job) return
         try {
+          if (job.obsolete) return finish(false)
           await this.convert({ filePath: rawPath, targetFilePath: tgaPath })
           if (transfer !== job) return
+          if (job.obsolete) return finish(false)
+          const sent = Date.now()
           const sendTask = this.sendFile(tgaPath, {
             type: 'map', seq: String(seq), epoch: String(epoch)
           })
           sendTask.on('change', (e) => {
             const st = e && e.data ? e.data.readyState : ''
-            if (st === 'transferred') finish(true)
-            else if (st === 'error' || st === 'canceled') finish(false)
+            if (transfer !== job) return
+            if (st === 'transferred') {
+              // Different thresholds prevent oscillation when changing image size.
+              const elapsed = Date.now() - sent
+              if (elapsed >= 1500) compact = true
+              else if (elapsed < 550) compact = false
+              finish(true)
+            } else if (st === 'error' || st === 'canceled') finish(false)
           })
         } catch (err) {
           finish(false)

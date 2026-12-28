@@ -333,6 +333,23 @@ object NavMapRenderer {
         cacheDir?.mkdirs()
     }
 
+    // Downsample only on a slow Zepp link, off the UI and renderer threads.
+    // Keep the original projection and field of view, including the position marker.
+    fun compactMap(png: ByteArray): ByteArray {
+        val source = BitmapFactory.decodeByteArray(png, 0, png.size) ?: return png
+        try {
+            val scaled = Bitmap.createScaledBitmap(source, 240, 240, true)
+            try {
+                val out = ByteArrayOutputStream()
+                return if (scaled.compress(Bitmap.CompressFormat.PNG, 100, out)) out.toByteArray() else png
+            } finally {
+                if (scaled !== source) scaled.recycle()
+            }
+        } finally {
+            source.recycle()
+        }
+    }
+
     fun renderMapPng(
         userPos: GeoPoint,
         headingDeg: Double,

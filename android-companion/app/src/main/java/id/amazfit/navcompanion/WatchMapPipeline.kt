@@ -8,7 +8,9 @@ import java.util.concurrent.Executors
 /** Scheduling state belongs to the UI thread. Only one PNG is rendered at a time. */
 internal class WatchMapPipeline(
     private val handler: Handler,
-    private val publish: (ByteArray) -> Unit
+    private val intervalMs: () -> Long = { 1000L },
+    private val hasConsumer: () -> Boolean = { true },
+    private val publish: (ByteArray, View) -> Unit
 ) {
     class View(
         val position: GeoPoint, val heading: Double, val route: List<GeoPoint>?,
@@ -33,8 +35,9 @@ internal class WatchMapPipeline(
     private var urgent = false
     private var tilesChanged = false
     private var closed = false
+    private var suspended = false
     private val retry = Runnable {
-        if (!closed) {
+        if (!closed && !suspendIfUnused()) {
             waiting.addAll(visible)
             waiting.removeAll(loading)
             fillTiles()
@@ -53,18 +56,38 @@ internal class WatchMapPipeline(
         schedule()
     }
 
+    // Keep the latest position but don't render, retry or fetch off-screen
+    // map tiles when there is no receiver. Let in-flight work finish safely.
+    private fun suspendIfUnused(): Boolean {
+        if (!hasConsumer()) {
+            suspended = true
+            handler.removeCallbacks(draw)
+            handler.removeCallbacks(retry)
+            waiting.clear()
+            visible = emptySet()
+        }
+        return suspended
+    }
+
+    fun resumeIfNeeded() {
+        if (closed || !suspended || !hasConsumer()) return
+        suspended = false
+        urgent = true
+        schedule()
+    }
+
     private fun schedule() {
-        if (busy || closed) return
+        if (busy || closed || suspendIfUnused()) return
         val view = latest ?: return
         val prev = last
         handler.removeCallbacks(draw)
         val elapsed = SystemClock.elapsedRealtime() - lastStart
         val delay = when {
             urgent || prev == null -> 0L
-            view.position.distanceToAsDouble(prev.position) >= 3.0 ||
-                kotlin.math.abs((view.heading - prev.heading + 540.0) % 360.0 - 180.0) >= 10.0 ->
+            kotlin.math.abs((view.heading - prev.heading + 540.0) % 360.0 - 180.0) >= 10.0 ->
                 (1000L - elapsed).coerceAtLeast(0L)
-            tilesChanged -> (1000L - elapsed).coerceAtLeast(0L)
+            tilesChanged || view.position.distanceToAsDouble(prev.position) >= 3.0 ->
+                (intervalMs() - elapsed).coerceAtLeast(0L)
             else -> return
         }
         handler.postDelayed(draw, delay)
@@ -72,7 +95,7 @@ internal class WatchMapPipeline(
 
     private fun renderLatest() {
         val frame = latest ?: return
-        if (closed || busy) return
+        if (closed || busy || suspendIfUnused()) return
         busy = true
         urgent = false
         tilesChanged = false
@@ -87,8 +110,9 @@ internal class WatchMapPipeline(
             handler.post {
                 if (closed) return@post
                 busy = false
+                if (suspendIfUnused()) return@post
                 if (latest?.sameLayer(frame) == true) {
-                    if (png != null && png.isNotEmpty()) publish(png)
+                    if (png != null && png.isNotEmpty()) publish(png, frame)
                     else last = null
                     // Drop pending downloads outside the new viewport, keeping the centre first.
                     visible = missing
@@ -105,7 +129,8 @@ internal class WatchMapPipeline(
 
     private fun fillTiles() {
         val now = SystemClock.elapsedRealtime()
-        while (!closed && loading.size < 3 && waiting.isNotEmpty()) {
+        if (closed || suspendIfUnused()) return
+        while (loading.size < 3 && waiting.isNotEmpty()) {
             val tile = waiting.first()
             waiting.remove(tile)
             if ((retryAfter[tile] ?: 0L) > now) continue

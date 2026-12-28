@@ -226,3 +226,126 @@ test('always-on is immediate, renewed and released in both watch layouts', () =>
     assert.equal(calls.at(-1),'reset')
   }
 })
+
+test('zoom reaches the watch within one file transfer when Android still reports the old frame', async () => {
+  let now = 10000
+  const start = now
+  const events = []
+  const fileMs = 2400
+  const renderMs = 140
+  const after = (fn, delay) => events.push({ fn, at: now + delay })
+  const clock = { Date: { now: () => now }, setTimeout: after, clearTimeout() {} }
+  const page = load('page', clock)
+  const side = load('app-side', { ...clock, fetch: async () => {
+    const ready = now >= start + 100 + renderMs
+    return { body: { active: true, zoom: ready ? 17 : 16, mapZoom: ready ? 17 : 16,
+      mapSeq: ready ? 3 : 2, northUp: false, mapNorthUp: false } }
+  } })
+  const sent = []
+  page.state.mapSeq = 1
+  page.state.widgets.mapImg = {}
+  page.showMapImage = () => {}
+  page.updateUI = () => {}
+  page.request = req => new Promise(resolve => side.onRequest(req, (_, data) => resolve(data)))
+  side.download = () => {
+    const task = {}
+    after(() => task.onSuccess(), 0)
+    return task
+  }
+  side.convert = async () => {}
+  side.sendFile = (_, params) => ({ on(_, done) {
+    sent.push([params.seq, now - start])
+    after(() => {
+      const event = {data:{readyState:'transferred'}}
+      page.onReceivedFile({ params, filePath:'map', on(_,cb){ cb(event) } })
+      done(event)
+    }, fileMs)
+  } })
+  page.changeZoom(1)
+  while (events.length && now - start < 12000 && page.state.mapSeq !== 3) {
+    events.sort((a,b) => a.at - b.at)
+    const e = events.shift()
+    now = e.at
+    e.fn()
+    await new Promise(setImmediate)
+  }
+  assert.equal(page.state.mapSeq, 3)
+  assert.ok(now - start <= fileMs + 500, 'zoom latency ' + (now-start) + 'ms, [frame,startMs] ' + JSON.stringify(sent))
+})
+
+test('turn during conversion discards obsolete heading and follows the newest frame', async () => {
+  let body = { active:true, mapSeq:1, zoom:16, mapZoom:16, heading:359, mapHeading:1 }
+  const side = load('app-side', { fetch: async () => ({ body }) })
+  const sent = [], conversions = []
+  side.download = () => {
+    const task = {}
+    queueMicrotask(() => task.onSuccess())
+    return task
+  }
+  side.convert = () => new Promise(resolve => conversions.push(resolve))
+  side.sendFile = (_, params) => ({ on() { sent.push(params.seq) } })
+  async function poll() {
+    await side.handleGetNav(()=>{},0,16,-1)
+    await new Promise(setImmediate)
+  }
+  await poll()
+  body = { ...body, mapSeq:2, heading:91, mapHeading:91 }
+  await poll()
+  conversions.shift()()
+  await new Promise(setImmediate)
+  assert.deepEqual(sent, [])
+  conversions.shift()()
+  await new Promise(setImmediate)
+  assert.deepEqual(sent, ['2'])
+})
+
+test('a slow BLE transfer switches to fewer pixels, then recovers on a fast link', async () => {
+  let now = 0, seq, done
+  const urls = []
+  const side = load('app-side', {
+    Date: {now:()=>now}, fetch: async () => ({body:{mapSeq:seq, mapZoom:16, zoom:16}})
+  })
+  side.download = url => {
+    urls.push(url)
+    const task = {}
+    queueMicrotask(() => task.onSuccess())
+    return task
+  }
+  side.convert = async () => {}
+  side.sendFile = () => ({on(_, cb) { done = cb }})
+  for (seq of [1,2,3]) {
+    await side.handleGetNav(()=>{},0,16,-1)
+    await new Promise(setImmediate)
+    now += seq === 1 ? 2400 : 400
+    done({data:{readyState:'transferred'}})
+  }
+  assert.doesNotMatch(urls[0], /size=240/)
+  assert.match(urls[1], /size=240/)
+  assert.doesNotMatch(urls[2], /size=240/)
+})
+
+test('idle zoom still works if the compass moved since the last render', async () => {
+  const body = {active:false, zoom:17, mapZoom:17, mapSeq:8, heading:120, mapHeading:10}
+  const side = load('app-side', {fetch: async () => ({body})})
+  let url
+  side.download = value => { url = value; return {} }
+  await side.handleGetNav(()=>{},7,17,-1)
+  assert.match(url, /map.png[?]seq=8$/)
+})
+
+test('a second zoom supersedes a scheduled phone-only retry', async () => {
+  let retry, calls = 0, url
+  const side = load('app-side', {
+    setTimeout(fn) { retry = fn },
+    fetch: async () => {
+      const zoom = ++calls === 1 ? 16 : 18
+      return {body:{active:true, mapSeq:calls, mapZoom:zoom, zoom}}
+    }
+  })
+  side.download = value => { url = value; return {} }
+  await side.handleGetNav(()=>{},0,17,-1)
+  await side.handleGetNav(()=>{},0,18,-1)
+  await retry()
+  assert.equal(calls,2)
+  assert.match(url, /map.png[?]seq=2$/)
+})
