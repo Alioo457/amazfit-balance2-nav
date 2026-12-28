@@ -143,7 +143,7 @@ function drawManeuverIcon(canvas, maneuver, isTrail) {
     return
   }
   if (maneuver === 'roundabout') {
-    canvas.strokeCircle({ center_x: s(26), center_y: s(26), radius: s(11), color: COLOR })
+    if (typeof canvas.strokeCircle === 'function') canvas.strokeCircle({ center_x: s(26), center_y: s(26), radius: s(11), color: COLOR })
     canvas.drawLine({ x1: s(26), y1: s(37), x2: s(26), y2: s(46), color: COLOR })
     canvas.drawLine({ x1: s(26), y1: s(15), x2: s(26), y2: s(6), color: COLOR })
     return
@@ -154,7 +154,24 @@ function drawManeuverIcon(canvas, maneuver, isTrail) {
   canvas.drawLine({ x1: s(26), y1: s(10), x2: s(39), y2: s(23), color: COLOR })
 }
 
+// Older firmware may lack individual Canvas methods or touch events.
+function bindTap(control, callback) {
+  try {
+    control.addEventListener(event.CLICK_UP, callback)
+  } catch (error) {
+    console.log('Touch unavailable', String(error))
+  }
+}
+
 function drawCompassNeedle(canvas, headingDeg, locked) {
+  try {
+    paintCompass(canvas, headingDeg, locked)
+  } catch (error) {
+    console.log('Compass unavailable', String(error))
+  }
+}
+
+function paintCompass(canvas, headingDeg, locked) {
   if (!canvas) return
   const sz = s(44)
   const cx = Math.round(sz / 2)
@@ -163,7 +180,7 @@ function drawCompassNeedle(canvas, headingDeg, locked) {
   canvas.drawCircle({ center_x: cx, center_y: cy, radius: s(20), color: 0x0b121c })
   const ringColor = locked ? 0xffd60a : 0x486581
   canvas.setPaint({ color: ringColor, line_width: locked ? 3 : 2 })
-  canvas.strokeCircle({ center_x: cx, center_y: cy, radius: s(19), color: ringColor })
+  if (typeof canvas.strokeCircle === 'function') canvas.strokeCircle({ center_x: cx, center_y: cy, radius: s(19), color: ringColor })
 
   // When locked North-Up, needle always points straight up (0°); otherwise points to -headingDeg
   const effDeg = locked ? 0 : -headingDeg
@@ -219,6 +236,7 @@ Page(
   BasePage({
     state: {
       pollTimer: null,
+      compact: false,
       keepAwakeTicks: 0,
       destroyed: false,
       vibrator: null,
@@ -383,7 +401,7 @@ Page(
         text_size: s(32),
         align_h: align.LEFT,
         align_v: align.CENTER_V,
-        text: tr('Siap', '就绪')
+        text: tr('Menghubungkan', '连接中')
       })
 
       this.state.widgets.street = createWidget(widget.TEXT, {
@@ -395,7 +413,7 @@ Page(
         text_size: s(18),
         align_h: align.LEFT,
         align_v: align.CENTER_V,
-        text: tr('Buka app Android', '请打开手机应用')
+        text: tr('Menunggu Zepp', '正在连接 Zepp')
       })
 
       // Orange-gold turn progress bar tucked neatly inside bottom of top glass pill
@@ -420,6 +438,17 @@ Page(
       })
       this.state.turnBarMaxW = barW
 
+      // Start polling independently of the optional HUD and fallback canvas.
+      this.scheduleNextPoll(300)
+      try {
+        this.buildHud(midY, signSz, zoomSz)
+      } catch (error) {
+        this.state.compact = true
+        console.log('Compact layout', String(error))
+      }
+    },
+
+    buildHud(midY, signSz, zoomSz) {
       // 4b. MID-LEFT FLOATING GLASS PILL: HR/Pace (Trail HUD) OR Speed Limit Sign (Road)
       const leftX = IS_SQUARE ? s(10) : s(16)
       const hrPillW = s(104)
@@ -458,7 +487,7 @@ Page(
         align_v: align.CENTER_V,
         text: ''
       })
-      this.state.widgets.hrPaceText.addEventListener(event.CLICK_UP, () => {
+      bindTap(this.state.widgets.hrPaceText, () => {
         this.state.showPaceInsteadOfHr = !this.state.showPaceInsteadOfHr
         this.state.lastWakeActionMs = Date.now()
       })
@@ -540,7 +569,7 @@ Page(
         h: s(44)
       })
       drawCompassNeedle(this.state.widgets.compassCanvas, 0, false)
-      this.state.widgets.compassCanvas.addEventListener(event.CLICK_UP, () => {
+      bindTap(this.state.widgets.compassCanvas, () => {
         this.state.lastWakeActionMs = Date.now()
         this.state.northUpLocked = !this.state.northUpLocked
         this.state.pendingNorthUp = this.state.northUpLocked ? 1 : 0
@@ -701,8 +730,8 @@ Page(
         this.state.lastElevKey = ''
         this.state.lastWakeActionMs = Date.now()
       }
-      this.state.widgets.status.addEventListener(event.CLICK_UP, toggleFooterMode)
-      this.state.widgets.totalDist.addEventListener(event.CLICK_UP, toggleFooterMode)
+      bindTap(this.state.widgets.status, toggleFooterMode)
+      bindTap(this.state.widgets.totalDist, toggleFooterMode)
 
       // 7. AMOLED AUTO SCREEN-OFF BATTERY SAVER CURTAIN (pure black, wakes on turn or tap)
       this.state.widgets.sleepOverlay = createWidget(widget.FILL_RECT, {
@@ -713,7 +742,7 @@ Page(
         color: 0x000000
       })
       this.state.widgets.sleepOverlay.setProperty(prop.VISIBLE, false)
-      this.state.widgets.sleepOverlay.addEventListener(event.CLICK_UP, () => {
+      bindTap(this.state.widgets.sleepOverlay, () => {
         this.setSleepCurtain(false)
       })
 
@@ -729,12 +758,11 @@ Page(
         text: tr('Hemat Baterai\nKetuk / Tunggu Belokan', '省电模式\n轻触或等待转弯')
       })
       this.state.widgets.sleepText.setProperty(prop.VISIBLE, false)
-      this.state.widgets.sleepText.addEventListener(event.CLICK_UP, () => {
+      bindTap(this.state.widgets.sleepText, () => {
         this.setSleepCurtain(false)
       })
 
       this.drawMiniMap([])
-      this.scheduleNextPoll(300)
     },
 
     onReceivedFile(file) {
@@ -805,14 +833,29 @@ Page(
         reqPayload.northUp = this.state.pendingNorthUp
         this.state.pendingNorthUp = -1
       }
-      this.request(reqPayload, { timeout: 5000 })
+      let request
+      try {
+        request = this.request(reqPayload, { timeout: 5000 })
+        if (!request || typeof request.then !== 'function') throw Error('Zepp')
+      } catch (error) {
+        this.scheduleNextPoll(1500)
+        this.showConnectionError(tr('Zepp belum siap', '等待 Zepp 服务'))
+        return
+      }
+      request
         .then((res) => {
           if (this.state.destroyed) return
           if (res && res.ok && res.data) {
-            this.updateUI(res.data)
+            try {
+              if (this.state.compact) this.updateCompact(res.data)
+              else this.updateUI(res.data)
+            } catch (error) {
+              this.state.compact = true
+              this.updateCompact(res.data)
+            }
           } else {
             const msg = res && res.error ? res.error : tr('Server HP mati', '手机服务未启动')
-            this.state.widgets.status.setProperty(prop.TEXT, msg === 'EMPTY_PHONE_RESPONSE' ? tr('Respons HP kosong', '手机响应为空') : String(msg).replace('PHONE_ERROR: ', tr('HP: ', '手机：')))
+            this.showConnectionError(msg === 'EMPTY_PHONE_RESPONSE' ? tr('Respons HP kosong', '手机响应为空') : String(msg).replace('PHONE_ERROR: ', tr('HP: ', '手机：')))
           }
           const nextDelay = this.state.isScreenSleeping ? 2000 : 1000
           this.scheduleNextPoll(nextDelay)
@@ -825,12 +868,33 @@ Page(
               : typeof err === 'string'
                 ? err
                 : tr('BLE timeout', '蓝牙超时')
-          this.state.widgets.status.setProperty(
-            prop.TEXT,
-            tr('Err: ', '错误：') + String(errStr).slice(0, 24)
-          )
           this.scheduleNextPoll(1500)
+          this.showConnectionError(tr('Err: ', '错误：') + String(errStr).slice(0, 24))
         })
+    },
+
+    showConnectionError(message) {
+      const w = this.state.widgets
+      w.distTurn.setProperty(prop.TEXT, tr('Menghubungkan', '连接中'))
+      w.street.setProperty(prop.TEXT, message)
+    },
+
+    updateCompact(nav) {
+      const w = this.state.widgets
+      const maneuver = nav.active ? (nav.maneuver || 'straight') : 'idle'
+      w.distTurn.setProperty(prop.TEXT, nav.offRoute ? tr('Keluar Jalur', '偏离路线') :
+        nav.active ? formatDistance(nav.distanceToTurn) : tr('Terhubung', '已连接'))
+      w.street.setProperty(prop.TEXT, !nav.active ? tr('Pilih tujuan / GPX di HP', '请在手机选择目的地或 GPX') :
+        nav.offRoute ? formatDistance(nav.offRouteDist) :
+        nav.nextStreet === 'Heading back' ? tr('Kembali ke Start', '返回起点') :
+        (nav.nextStreet || nav.streetName || tr('Ikuti rute', '沿路线行进')))
+      if (w.status) w.status.setProperty(prop.TEXT, tr('Terhubung', '已连接'))
+      if (nav.active) this.checkVibrationAlert(nav)
+      try {
+        drawManeuverIcon(w.arrowCanvas, maneuver, Boolean(nav.trailMode))
+      } catch (error) {
+        console.log('Arrow unavailable', String(error))
+      }
     },
 
     updateUI(nav) {
@@ -1106,7 +1170,7 @@ Page(
         radius: s(10),
         color: 0x00ff88
       })
-      canvas.strokeCircle({
+      if (typeof canvas.strokeCircle === 'function') canvas.strokeCircle({
         center_x: cx,
         center_y: cy,
         radius: s(14),
